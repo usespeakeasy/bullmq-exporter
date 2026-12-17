@@ -1,6 +1,6 @@
 ---
 name: dependency-upgrade
-description: Upgrade discipline for bullmq-exporter — what ships (the runtime image's `dependencies` at their locked versions, on a node alpine base), the npm cooldown and how to confirm it, the base image and Node pins, packages that move together (bullmq with ioredis and speak-api's bullmq major), checking changed versions for CVEs/GHSAs, Dependabot PRs and alerts, the evidence each bump needs against a real Redis, and the PR shape (dependencies label, release tag, cluster-services pin). Use when bumping versions, editing package.json, package-lock.json, .npmrc, .nvmrc, the Dockerfile's FROM lines or .github/dependabot.yml, triaging Dependabot PRs, alerts, `npm audit` or container-scan findings, or before committing any change that adds or moves a dependency version.
+description: Upgrade discipline for bullmq-exporter — what ships (the runtime image's `dependencies` at their locked versions, on a node alpine base), the pnpm cooldown and how to confirm it, the pnpm, base image and Node pins, packages that move together (bullmq with ioredis and speak-api's bullmq major), checking changed versions for CVEs/GHSAs, Dependabot PRs and alerts, the evidence each bump needs against a real Redis, and the PR shape (dependencies label, release tag, cluster-services pin). Use when bumping versions, editing package.json (including `packageManager`), pnpm-lock.yaml, pnpm-workspace.yaml, .npmrc, .nvmrc, the Dockerfile's FROM lines or .github/dependabot.yml, triaging Dependabot PRs, alerts, `pnpm audit` or container-scan findings, or before committing any change that adds or moves a dependency version.
 ---
 
 # Dependency Upgrades
@@ -21,17 +21,20 @@ run with `node --test` through ts-node. ESLint 10 with typescript-eslint lints.
 
 ## What ships: the image
 
-The `Dockerfile` has two stages:
+The `Dockerfile` has three stages. The first two install the pnpm that `packageManager` names:
 
-- **builder** (`node:<version>`): `npm ci` with devDependencies, then `npm run build`.
-- **runtime** (`node:<version>-alpine<alpine>`): `npm ci --omit=dev`, then npm and npx are deleted,
-  and `dist/` and `configs/` are copied in.
+- **builder** (`node:<version>`): `pnpm install --frozen-lockfile` with devDependencies, then
+  `pnpm run build`.
+- **deps** (`node:<version>-alpine<alpine>`): `pnpm install --frozen-lockfile --prod`, on the
+  runtime's Alpine, so pnpm picks optional platform packages for the OS and libc that run them.
+- **runtime** (the same alpine tag): npm and npx are deleted, and `node_modules` from deps, `dist/`
+  and `configs/` are copied in. pnpm never reaches it.
 
 So:
 
 - **Only `dependencies` reach the image,** at their locked versions. devDependencies run in CI, the
-  builder stage and checkouts. An `overrides` entry reaches the image when it moves a runtime
-  package.
+  builder stage and checkouts. An `overrides` entry in `pnpm-workspace.yaml` reaches the image when
+  it moves a runtime package.
 - **The base image's OS packages ship too,** and they are where most container-scan findings come
   from ([Base image and Node](#base-image-and-node)).
 - **A merge changes nothing that runs.** A person tags `vX.Y.Z`, the release workflow pushes
@@ -40,7 +43,7 @@ So:
 
 ## Two tracks: routine and security
 
-- **Routine, weekly.** Take what's due: `npm outdated`, Dependabot's PRs, and the open alerts that
+- **Routine, weekly.** Take what's due: `pnpm outdated`, Dependabot's PRs, and the open alerts that
   don't qualify for the security track. Every moved version must be past the 7-day cooldown. Split
   a heavy week by risk and family into several PRs.
 - **Security, as soon as it's known.** An advisory goes on this track when it's high or critical and
@@ -50,36 +53,65 @@ So:
   The cooldown can give way for the fix with the OK of the engineer driving the upgrade; the PR
   records the advisory, the version and its publish time, and who approved it.
 
-## The npm cooldown
+## pnpm and its cooldown
 
-`.npmrc` sets `min-release-age=7`: npm refuses to install anything published in the last week.
-`.github/dependabot.yml` sets `cooldown.default-days: 7` for npm, docker and GitHub Actions to
-match. npm learned the key in 11.10.0, and older npm prints
-`npm warn Unknown project config "min-release-age"` and resolves without the guard. There's no mise
-here: use Node 24's bundled npm (24.24.0 ships npm 11.21.3). CI's Node 22 job bundles npm 10, which
-only warns, because it runs `npm ci` from the lockfile.
+`package.json`'s `packageManager` pins pnpm by exact version and hash. A different pnpm on the path
+downloads that one and runs it, and the Dockerfile and CI install that version by reading the
+field. pnpm 12 also records it in a first YAML document of `pnpm-lock.yaml`
+(`packageManagerDependencies`, with each platform binary's integrity), so `--frozen-lockfile` fails
+when the field and the lockfile disagree. On github.com the dependency graph reads the second
+document, so Dependabot alerts still see the packages
+([GitHub docs](https://docs.github.com/en/code-security/reference/supply-chain-security/supported-ecosystems-and-repositories#pnpm)).
 
-Confirm the guard by what it does. npm must refuse a version from the last seven days:
+pnpm reads only auth, registry and proxy settings from `.npmrc`. Its own settings are in
+`pnpm-workspace.yaml`:
+
+- `minimumReleaseAge: 10080` (minutes, 7 days): pnpm refuses to resolve anything published in the
+  last week. `.github/dependabot.yml` sets `cooldown.default-days: 7` for npm, docker and GitHub
+  Actions to match.
+- `allowBuilds` decides which install scripts run ([Install scripts](#install-scripts)).
+- `overrides` holds the forced versions ([Packages that move together](#packages-that-move-together)).
+
+`.npmrc` stays for a stray `npm install`: `ignore-scripts`, npm's own `min-release-age=7`, and
+`package-lock=false`.
+
+Confirm the guard by what it does. pnpm must refuse a version from the last seven days:
 
 ```bash
 v=$(npm view @aws-sdk/client-s3 time --json | node -e '
   const t = JSON.parse(require("fs").readFileSync(0, "utf8"));
   const cutoff = Date.now() - 7 * 864e5;
   console.log(Object.keys(t).filter((k) => /^\d/.test(k) && Date.parse(t[k]) > cutoff).pop() ?? "");')
+d=$(mktemp -d) && cp pnpm-workspace.yaml "$d" && echo '{"name":"probe","private":true}' > "$d/package.json"
 if [ -z "$v" ]; then echo "inconclusive: nothing inside the window; probe another busy package"
-elif npm install --dry-run --no-save "@aws-sdk/client-s3@$v" 2>&1 | grep -q ETARGET; then echo "guard active"
+elif (cd "$d" && pnpm add --lockfile-only "@aws-sdk/client-s3@$v" 2>&1) | grep -q ERR_PNPM_NO_MATURE_MATCHING_VERSION; then echo "guard active"
 else echo "GUARD NOT CONFIRMED"; fi
 ```
 
-- **Never delete `package-lock.json`** and reinstall. A full resolve re-picks every version and
-  fails with `ETARGET` wherever only a version inside the window fits a range. Use `npm update` or
-  `npm install <pkg>@<version>`, which keep the other locked versions.
+- **Never delete `pnpm-lock.yaml`** and reinstall. A full resolve re-picks every version and fails
+  with `ERR_PNPM_NO_MATURE_MATCHING_VERSION` wherever only a version inside the window fits a
+  range. Use `pnpm update <pkg>` or `pnpm add <pkg>@<version>`, which keep the other locked
+  versions.
 - **Check a version's age** with `npm view <pkg> time --json`, indexed by the exact version.
+
+### Moving pnpm
+
+Take a pnpm release at least 7 days old with no advisories (OSV and the npm bulk API, as in
+[Checking changed versions](#checking-changed-versions)). Set `packageManager` to
+`pnpm@<version>+sha512.<hex>`, where the hex is the tarball's integrity decoded from base64:
+
+```bash
+npm view pnpm@<version> dist.integrity | sed 's/^sha512-//' | base64 -d | od -An -tx1 | tr -d ' \n'
+```
+
+Then run `pnpm install` once, without `--frozen-lockfile`, so the lockfile's first document records
+the new version, and commit both files. Check the new release's `engines.node` against CI's matrix
+(Node 22, 24 and 26), and read its changelog for settings that moved or changed defaults.
 
 ## Base image and Node
 
-The two `FROM` lines name literal tags because Dependabot can't follow `ARG`-interpolated ones.
-Keep both on the same Node release, and keep `.nvmrc` (`24`) and CI's matrix on the same major.
+The three `FROM` lines name literal tags because Dependabot can't follow `ARG`-interpolated ones.
+Keep them on the same Node release, and keep `.nvmrc` (`24`) and CI's matrix on the same major.
 Dependabot ignores Node majors: a major moves `.nvmrc`, the matrix and `@types/node` in its own PR.
 
 - **Pick a Node release at least 7 days old.** `curl -s https://nodejs.org/dist/index.json` lists
@@ -94,26 +126,23 @@ Dependabot ignores Node majors: a major moves `.nvmrc`, the matrix and `@types/n
 
 ## Install scripts
 
-The lockfile has two packages with install scripts: `fsevents` (macOS only, through nodemon's chokidar) and
-`msgpackr-extract` (bullmq's optional native msgpack, whose script loads a prebuilt
-`@msgpackr-extract/*` binary and falls back to plain JS). Any other one that a bump brings needs a
-decision in the PR: what it runs, and why. List them with:
-
-```bash
-node -e 'for (const [p, m] of Object.entries(require("./package-lock.json").packages))
-  if (m.hasInstallScript) console.log(p.split("node_modules/").pop())' | sort -u
-```
+pnpm runs a dependency's install script only when `allowBuilds` in `pnpm-workspace.yaml` sets it to
+`true`, and an install fails on a script it has no decision for. Two packages have one, both set to
+`false`: `fsevents` (macOS only, through nodemon's chokidar) and `msgpackr-extract` (bullmq's
+optional native msgpack, whose script is a fallback build; the prebuilt `@msgpackr-extract/*`
+binary loads without it). Any other one that a bump brings needs a decision in the PR: what it
+runs, and why. `pnpm ignored-builds` lists the packages whose scripts were skipped.
 
 ## Packages that move together
 
 | Family | Why |
 |---|---|
 | `bullmq` ↔ speak-api | The exporter reads queues that speak-api writes. On 2026-12-17 speak-api ran bullmq 5.81.5 with `@taskforcesh/bullmq-pro` 7.50.0, which holds it on bullmq 5. Stay on speak-api's bullmq major; a bullmq major here needs the [evidence](#evidence) against queues that speak-api's version wrote |
-| `bullmq` ↔ `ioredis` | bullmq 5 pins ioredis exactly, and `src/app.ts` hands bullmq a connection made with our own ioredis. Keep our range on bullmq's pin, so `npm ls ioredis` shows one copy. bullmq 6 makes ioredis an optional peer |
-| `bullmq`'s pinned dependencies | bullmq pins all of its dependencies (`semver`, `msgpackr`, `tslib`, `cron-parser`, ioredis in 5.x) to exact versions, so `npm update` can't move them. Fix an advisory in one with an override keyed on the pinned version, within the major (`"semver@7.8.5": "7.8.6"`), and say in the PR what retires it. Don't nest it under `bullmq`: npm then marks the package `"dev": true` in `package-lock.json`, so `npm audit --omit=dev` and lockfile-based SBOMs skip it although the image ships it. Check that the lockfile entry has no `dev` flag |
+| `bullmq` ↔ `ioredis` | bullmq 5 pins ioredis exactly, and `src/app.ts` hands bullmq a connection made with our own ioredis. Keep our range on bullmq's pin, so `pnpm why ioredis` shows one copy. bullmq 6 makes ioredis an optional peer |
+| `bullmq`'s pinned dependencies | bullmq pins all of its dependencies (`semver`, `msgpackr`, `tslib`, `cron-parser`, ioredis in 5.x) to exact versions, so `pnpm update` can't move them. Fix an advisory in one with an entry under `overrides` in `pnpm-workspace.yaml` keyed on the pinned version, within the major (`semver@7.8.5: 7.8.6`), and say in the PR what retires it (bullmq moving its pin past the fix). `pnpm why <pkg> --prod` must then show only the fixed version |
 | `@bull-board/api`, `@bull-board/express` | One monorepo, released together; `@bull-board/api` peers `@bull-board/ui` at its own version. Keep both on the same version, and check `npm view @bull-board/api@<version> peerDependencies` for the bullmq range |
 | `typescript-eslint`, `@typescript-eslint/parser`, `@typescript-eslint/eslint-plugin` | One monorepo; move them to the same version |
-| `typescript` ↔ `ts-node` | `npm run test` loads ts-node, which needs TypeScript's JS API. TypeScript 7 ships none, so it needs another test runner first, and Dependabot ignores TypeScript majors |
+| `typescript` ↔ `ts-node` | `pnpm run test` loads ts-node, which needs TypeScript's JS API. TypeScript 7 ships none, so it needs another test runner first, and Dependabot ignores TypeScript majors |
 | `@types/node` ↔ Node 24 | It mirrors the runtime: it stays on 24 until the image moves, and Dependabot ignores its majors |
 | `express`, `express-session`, `passport`, `passport-local` ↔ their `@types/*` | Move each with its types |
 
@@ -122,7 +151,9 @@ node -e 'for (const [p, m] of Object.entries(require("./package-lock.json").pack
 Follow greenhouse's
 [Dependabot PRs](https://github.com/usespeakeasy/greenhouse/blob/develop/agent_docs/patterns/dependency-cooldown.md#dependabot-prs)
 section. Here that means: check out its head, merge `origin/main` into it locally, run the checks
-below, and confirm every moved version is past the cooldown. Its `cooldown` covers version updates
+below, and confirm every moved version is past the cooldown. Dependabot's `npm` ecosystem updates
+`pnpm-lock.yaml`, and CI's frozen install fails if it no longer matches `package.json` or
+`packageManager`. Its `cooldown` covers version updates
 only, so a security PR can propose a release from inside the window. Supersede it with your own PR
 when it splits a family or needs a code change. Never push to its branch, and don't close a
 superseded one by hand: Dependabot closes it once `main` takes the version.
@@ -135,7 +166,7 @@ gh api 'repos/usespeakeasy/bullmq-exporter/dependabot/alerts?state=open&per_page
 ```
 
 An alert's scope is accurate here: `runtime` ships in the image and `development` doesn't. Trace it
-to its parent with `npm explain <pkg>`, then take the first fix that applies: `npm update <pkg>`,
+to its parent with `pnpm why <pkg>`, then take the first fix that applies: `pnpm update <pkg>`,
 then a parent bump, then an override within the major, and otherwise say why it can't be reached.
 
 ## Checking changed versions
@@ -143,27 +174,28 @@ then a parent bump, then an override within the major, and otherwise say why it 
 Before committing a change that adds or moves a dependency version, check every changed version
 for known CVEs/GHSAs:
 
-- `npm audit --package-lock-only` must report nothing `origin/main` doesn't already report.
-  `npm audit --omit=dev --package-lock-only` is what ships.
+- `pnpm audit` must report nothing `origin/main` doesn't already report. `pnpm audit --prod` is
+  what ships.
 - One package version:
   `curl -fsS https://api.osv.dev/v1/query -d '{"package":{"ecosystem":"npm","name":"PACKAGE"},"version":"VERSION"}' | jq -e '[.vulns[]? | {id, aliases, summary}]'`
   (`[]` = no known advisory; an error or no output means the check didn't run).
-- For a runtime package, its own repo's advisories, which reach OSV and `npm audit` only after
+- For a runtime package, its own repo's advisories, which reach OSV and `pnpm audit` only after
   GitHub reviews them: take `OWNER/REPO` from `npm view PACKAGE@VERSION repository --json` and read
   `repos/OWNER/REPO/security-advisories?state=published`. If that call can't run, say so in the PR.
 - In the PR description, list the changed packages you checked and any advisory found or fixed.
 
 ## Evidence
 
-Collect it from a tree installed with `npm ci`.
+Collect it from a tree installed with `pnpm install --frozen-lockfile`.
 
-**1. Every change: what CI runs.** `npm ci`, `npm run build`, `npm run test`, `npm run lint`.
+**1. Every change: what CI runs.** `pnpm install --frozen-lockfile`, `pnpm run build`,
+`pnpm run test`, `pnpm run lint`, `pnpm audit signatures`.
 
 **2. The image, when the Dockerfile or a runtime package moves.** `docker build -t bx:branch .` must
 succeed, and the runtime tree must load:
 `docker run --rm --entrypoint node bx:branch -e 'require("bullmq"); require("prom-client")'`.
 For a change meant to leave the runtime alone (the Dockerfile's install step, a devDependency),
-build `main` too and compare the two images' `/app/node_modules` package lists.
+build `main` too and compare the two images' package lists (`ls /app/node_modules/.pnpm`).
 
 **3. Runtime packages: run the service against a real Redis,** on `main` and on the branch, and
 compare. Use a throwaway Redis on localhost, never one that holds data. `configs/config-local.json`
@@ -174,7 +206,7 @@ redis-server --bind 127.0.0.1 --port 6379 --requirepass redispw --save '' --appe
 ```
 
 Write a completed, a failed, a waiting and a delayed job to one queue with a short bullmq script,
-then start the exporter with `npm run build && NODE_ENV=local node dist/server.js` from a shell
+then start the exporter with `pnpm run build && NODE_ENV=local node dist/server.js` from a shell
 with no `REDIS_*` variables, which override the config file (`src/config.ts`). Check:
 
 | Package | Reaches | Check |

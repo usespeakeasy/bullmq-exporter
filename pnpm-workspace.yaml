@@ -1,0 +1,15 @@
+# Refuse versions published in the last 7 days (in minutes), so a bad publish is someone else's incident.
+minimumReleaseAge: 10080
+
+# Install scripts run only for the dependencies set to true. A new dependency with a script
+# fails the install until it is listed here.
+allowBuilds:
+  # A fallback build; the platform package's prebuilt binary loads without it.
+  msgpackr-extract: false
+  # macOS only (nodemon's watcher); the package ships its binary.
+  fsevents: false
+
+# bullmq pins its dependencies exactly. What each override fixes and what retires it: the
+# dependency-upgrade skill.
+overrides:
+  semver@7.8.5: 7.8.6

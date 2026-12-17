@@ -1,4 +1,4 @@
-import express from "express";
+import express, { type Express } from "express";
 import Redis from "ioredis";
 import expressWinston, {
   LoggerOptions as ExpressWinstonOpts,
@@ -13,7 +13,7 @@ import logger, { winstonLoggerOpts } from "./logger";
 import { PrometheusMetricsCollector } from "./monitor/promMetricsCollector";
 import { formatConnectionString, handleFutureShutdown } from "./utils";
 
-export const app = express();
+export const app: Express = express();
 app.disable("x-powered-by");
 
 const expressWinstonOpts: ExpressWinstonOpts = {

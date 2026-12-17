@@ -5,7 +5,7 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
-    # Matches .npmrc's min-release-age: a version from the last week is one the repo's npm refuses to install.
+    # Matches pnpm-workspace.yaml's minimumReleaseAge: a version from the last week is one pnpm refuses to install.
     cooldown:
       default-days: 7
     ignore:

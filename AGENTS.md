@@ -22,14 +22,18 @@ Nothing that runs changes until step 3, so a fix is done when the cluster-servic
 ## Checks
 
 CI (`.github/workflows/test.yml`) builds and tests on Node 22, 24 and 26, then lints and runs
-`npm audit signatures`. Run the same before opening a PR:
+`pnpm audit signatures`. Run the same before opening a PR:
 
 ```bash
-npm ci
-npm run build
-npm run test
-npm run lint
+pnpm install --frozen-lockfile
+pnpm run build
+pnpm run test
+pnpm run lint
 ```
+
+The project uses pnpm, at the version `packageManager` in `package.json` names; another pnpm
+switches to that one. Its settings (the 7-day cooldown, install-script decisions, overrides) are in
+`pnpm-workspace.yaml`, not `.npmrc`.
 
 ## Rules
 
