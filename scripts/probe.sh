@@ -16,8 +16,8 @@ work=$(mktemp -d); jar_user=$work/user.jar; jar_admin=$work/admin.jar
 free_port() { node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})'; }
 secret() { node -e 'console.log(require("crypto").randomBytes(18).toString("base64url"))'; }
 redis_port=$(free_port); http_port=$(free_port)
-REDIS_PORT=$redis_port; REDIS_PASSWORD=$(secret); REDISCLI_AUTH=$REDIS_PASSWORD
-export REDIS_PORT REDIS_PASSWORD REDISCLI_AUTH  # probe-jobs.js and redis-cli read these
+PROBE_REDIS_PORT=$redis_port; PROBE_REDIS_PASSWORD=$(secret); REDISCLI_AUTH=$PROBE_REDIS_PASSWORD
+export PROBE_REDIS_PORT PROBE_REDIS_PASSWORD REDISCLI_AUTH  # probe-jobs.js and redis-cli read these
 user_pw=$(secret); admin_pw=$(secret)
 base=http://127.0.0.1:$http_port
 
@@ -25,7 +25,7 @@ base=http://127.0.0.1:$http_port
 mkdir "$work/configs"
 cat >"$work/configs/config-probe.json" <<JSON
 {
-  "redis": { "host": "127.0.0.1:$redis_port/", "username": "default", "password": "$REDIS_PASSWORD", "ssl": false, "database": 0 },
+  "redis": { "host": "127.0.0.1:$redis_port/", "username": "default", "password": "$PROBE_REDIS_PASSWORD", "ssl": false, "database": 0 },
   "cookieSecret": "$(secret)",
   "cookieMaxAge": "1h",
   "users": [
@@ -42,7 +42,7 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
-redis-server --bind 127.0.0.1 --port "$redis_port" --requirepass "$REDIS_PASSWORD" --save '' \
+redis-server --bind 127.0.0.1 --port "$redis_port" --requirepass "$PROBE_REDIS_PASSWORD" --save '' \
   --appendonly no --dir "$work" >"$work/redis.log" 2>&1 & redis_pid=$!
 # Only this Redis knows the random password, so a PONG means it's ours.
 for _ in $(seq 50); do
@@ -58,7 +58,10 @@ if [ -n "$image" ]; then
   cid=$(docker run -d --network host -e NODE_ENV=probe -e HTTP_PORT="$http_port" \
     -v "$work/configs/config-probe.json:/app/configs/config-probe.json:ro" "$image")
 else
-  (cd "$work" && NODE_ENV=probe HTTP_PORT=$http_port exec node "$repo/dist/server.js" >"$work/exporter.log" 2>&1) &
+  # REDIS_* in the environment would override the config (src/config.ts), so drop them.
+  (cd "$work" && exec env -u REDIS_HOST -u REDIS_USERNAME -u REDIS_PASSWORD -u REDIS_SSL \
+    -u REDIS_DATABASE NODE_ENV=probe HTTP_PORT="$http_port" node "$repo/dist/server.js" \
+    >"$work/exporter.log" 2>&1) &
   exp_pid=$!
 fi
 for _ in $(seq 100); do curl -fsS "$base/health" >/dev/null 2>&1 && break; sleep 0.2; done

@@ -1,4 +1,4 @@
-// Writes jobs into the probe's Redis (REDIS_PORT, REDIS_PASSWORD) with the bullmq under
+// Writes jobs into the probe's Redis (PROBE_REDIS_PORT, PROBE_REDIS_PASSWORD) with the bullmq under
 // <writer-dir>/node_modules.
 // usage: node scripts/probe-jobs.js seed|drain <writer-dir> (scripts/probe.sh runs it)
 //   seed:  one completed job, one failed, one waiting, one delayed (an hour out)
@@ -11,8 +11,8 @@ const { Queue, Worker, QueueEvents } = require(path.join(
 ));
 const connection = {
   host: "127.0.0.1",
-  port: Number(process.env.REDIS_PORT),
-  password: process.env.REDIS_PASSWORD,
+  port: Number(process.env.PROBE_REDIS_PORT),
+  password: process.env.PROBE_REDIS_PASSWORD,
 };
 
 async function work(q, events, expected) {
