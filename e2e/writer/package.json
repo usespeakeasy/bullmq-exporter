@@ -7,8 +7,6 @@
     "bullmq": "5.81.5"
   },
   "overrides": {
-    "bullmq": {
-      "semver": "7.8.6"
-    }
+    "semver@7.8.5": "7.8.6"
   }
 }
