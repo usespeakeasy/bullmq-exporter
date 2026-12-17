@@ -1,5 +1,32 @@
 version: 2
 updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    # Matches .npmrc's min-release-age: a version from the last week is one the repo's npm refuses to install.
+    cooldown:
+      default-days: 7
+    ignore:
+      # The tests run through ts-node, which needs TypeScript's JS API, and TypeScript 7 ships none.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      # @types/node follows the Node major the image runs (Dockerfile, .nvmrc).
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    ignore:
+      # A Node major also moves .nvmrc, the CI matrix and @types/node, so it gets its own PR.
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+
   - package-ecosystem: "github-actions"
     directories:
       - "/"
