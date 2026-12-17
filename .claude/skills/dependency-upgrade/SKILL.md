@@ -166,9 +166,9 @@ For a change meant to leave the runtime alone (the Dockerfile's install step, a 
 build `main` too and compare the two images' `/app/node_modules` package lists.
 
 **3. Runtime packages: run the service against a real Redis.** `scripts/probe.sh` starts a
-throwaway Redis with the password `configs/config-local.json` uses, writes a completed, a failed, a
-waiting and a delayed job, starts the exporter (`dist/server.js`, or the image you name), and prints
-what it served. Run it on `main` and on the branch (`npm run build` first) and diff the two reports;
+throwaway Redis on a free localhost port, writes a completed, a failed, a waiting and a delayed job,
+starts the exporter (`dist/server.js`, or the image you name) with its own config and random
+passwords, and prints what it served. Run it on `main` and on the branch (`npm run build` first) and diff the two reports;
 every difference must be one the change explains.
 
 | Package | Reaches | In the report |
