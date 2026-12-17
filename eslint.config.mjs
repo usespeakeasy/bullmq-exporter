@@ -21,14 +21,5 @@ export default tseslint.config(
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
       ],
     },
-  },
-  {
-    // probe-jobs.js loads bullmq from a path given on the command line.
-    files: ["scripts/**/*.js"],
-    languageOptions: {
-      sourceType: "commonjs",
-      globals: { ...globals.node },
-    },
-    rules: { "@typescript-eslint/no-require-imports": "off" },
   }
 );

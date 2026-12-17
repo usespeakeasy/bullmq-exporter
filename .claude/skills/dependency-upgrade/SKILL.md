@@ -165,23 +165,32 @@ succeed, and the runtime tree must load:
 For a change meant to leave the runtime alone (the Dockerfile's install step, a devDependency),
 build `main` too and compare the two images' `/app/node_modules` package lists.
 
-**3. Runtime packages: run the service against a real Redis.** `scripts/probe.sh` starts a
-throwaway Redis on a free localhost port, writes a completed, a failed, a waiting and a delayed job,
-starts the exporter (`dist/server.js`, or the image you name) with its own config and random
-passwords, and prints what it served. Run it on `main` and on the branch (`npm run build` first) and diff the two reports;
-every difference must be one the change explains.
+**3. Runtime packages: run the service against a real Redis,** on `main` and on the branch, and
+compare. Use a throwaway Redis on localhost, never one that holds data. `configs/config-local.json`
+points at `localhost:6379` with the password `redispw`, so stop if something already listens there:
 
-| Package | Reaches | In the report |
+```bash
+redis-server --bind 127.0.0.1 --port 6379 --requirepass redispw --save '' --appendonly no
+```
+
+Write a completed, a failed, a waiting and a delayed job to one queue with a short bullmq script,
+then start the exporter with `npm run build && NODE_ENV=local node dist/server.js` from a shell
+with no `REDIS_*` variables, which override the config file (`src/config.ts`). Check:
+
+| Package | Reaches | Check |
 |---|---|---|
-| `bullmq`, `ioredis` | queue discovery, the gauges, the `completed` listener | `Discovered 1 queues` in the log; the five gauges match the jobs written; after the drain, each `bullmq_*_duration_count` is 1, the one job that completed while the exporter ran |
+| `bullmq`, `ioredis` | queue discovery, the gauges, the `completed` listener | The log says `Discovered 1 queues`; `/prometheus/metrics` has `bullmq_waiting`, `bullmq_completed`, `bullmq_failed` and `bullmq_delayed` with the counts you wrote (they refresh every 2 seconds); a job that completes after startup adds 1 to each `bullmq_*_duration_count` |
 | `prom-client` | `/prometheus/metrics` | The `# TYPE` lines and the `queue` label match `main`. cluster-services' `PodMonitoring` scrapes this path, and dashboards read these names |
-| `express`, `express-winston`, `winston` | every route and the request log | `health: OK`; no log line names `/health` and three name `/prometheus/metrics` |
-| `passport`, `passport-local`, `express-session`, `connect-ensure-login`, `ejs` | the login | Before login the board API redirects to `/bullmq/ui/login`; a wrong password to `?invalid=true`; `user` to `/bullmq/ui`, and from the admin API back to it; `admin` to `/bullmq/ui/admin` |
-| `@bull-board/*` | the dashboards | `user queues` shows the queue `readOnly` with its counts, and a retry there answers 405; the admin retry answers 200 and moves the failed job to waiting |
+| `express`, `express-winston`, `winston` | every route and the request log | `/health` answers `OK` and isn't logged; other requests are |
+| `passport`, `passport-local`, `express-session`, `connect-ensure-login`, `ejs` | the login | Before login, `/bullmq/ui/api/queues` redirects to `/bullmq/ui/login`; a wrong password redirects to `?invalid=true`; `user` lands on `/bullmq/ui` and is sent back there from `/bullmq/ui/admin`; `admin` lands on `/bullmq/ui/admin` |
+| `@bull-board/*` | the dashboards | `/bullmq/ui/api/queues` lists the queue with its counts; `PUT /bullmq/ui/api/queues/<queue>/retry/failed` answers 405 on the read-only board and 200 on `/bullmq/ui/admin/api/...`, which moves the failed job to waiting |
 
-For a bullmq major, also write the jobs with the bullmq speak-api runs: install it with
-`npm i --prefix /tmp/writer bullmq@<speak-api's version>` and pass `/tmp/writer` as the second
-argument (`scripts/probe.sh "" /tmp/writer`).
+Don't call `/discoverQueues` before reading the duration metrics: each call registers a second set
+of queue monitors, and completed jobs are counted twice from then on.
+
+For a bullmq major, also write the jobs with the bullmq speak-api runs
+(`npm i --prefix /tmp/writer bullmq@<speak-api's version>`), so the exporter reads queues that
+version wrote.
 
 **4. Any major.** Read the release notes, exercise the surface they say changed, and name it in the
 PR.

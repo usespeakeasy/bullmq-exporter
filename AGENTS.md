@@ -31,10 +31,6 @@ npm run test
 npm run lint
 ```
 
-A change that reaches the runtime also runs `scripts/probe.sh` (a local Redis, the metrics, the
-login and both boards) on `main` and on the branch, and diffs the reports. The skill below says
-when.
-
 ## Rules
 
 - Dependency changes, the base image and Node follow
