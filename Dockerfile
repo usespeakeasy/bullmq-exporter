@@ -1,24 +1,23 @@
-ARG NODE_VERSION="24.24.0"
-ARG ALPINE_VERSION="3.25"
-
-FROM node:$NODE_VERSION AS builder
+# Dependabot reads these FROM lines and can't follow ARG-interpolated tags. Keep both stages on
+# the same Node release.
+FROM node:24.24.0 AS builder
 
 WORKDIR /app
 
-COPY ["package.json", "package-lock.json*", "./"]
+COPY ["package.json", "package-lock.json", "./"]
 
-RUN npm install
+RUN npm ci
 COPY . .
 RUN npm run build
 
 
-FROM node:$NODE_VERSION-alpine$ALPINE_VERSION
+FROM node:24.24.0-alpine3.25
 
 WORKDIR /app
 
-COPY ["package.json", "package-lock.json*", "./"]
+COPY ["package.json", "package-lock.json", "./"]
 
-RUN npm install --omit=dev && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+RUN npm ci --omit=dev && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 COPY --from=builder /app/dist /app
 COPY ./configs /app/configs
