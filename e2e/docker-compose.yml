@@ -1,0 +1,53 @@
+# The end-to-end check (run it with e2e/run.sh). Every container is on an internal network, so
+# nothing listens on the host and nothing reaches out; Redis is a fresh one per run.
+services:
+  redis:
+    # Same Redis release as cluster-services' gke/shared/redis.
+    image: redis:8.10.3-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
+    command: ["redis-server", "--requirepass", "e2e-only", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "e2e-only", "--no-auth-warning", "ping"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+    networks: [e2e]
+
+  # Runs as cluster-services' gke/shared/bullmq-exporter runs it: NODE_ENV=bull with the config
+  # mounted at /app/configs, user 1000, read-only root filesystem.
+  exporter:
+    image: bullmq-exporter:e2e
+    build:
+      context: ..
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: bull
+    volumes:
+      - ./configs:/app/configs:ro
+    user: "1000"
+    read_only: true
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+    networks: [e2e]
+
+  # Writes the jobs with speak-api's bullmq version and checks the exporter's responses.
+  writer:
+    image: bullmq-exporter-e2e-writer:e2e
+    build:
+      context: ./writer
+    environment:
+      REDIS_HOST: redis
+      REDIS_PASSWORD: e2e-only
+      EXPORTER_URL: http://exporter:8080
+      ADMIN_PASSWORD: e2e-admin
+      USER_PASSWORD: e2e-user
+    profiles: [writer]
+    networks: [e2e]
+
+networks:
+  e2e:
+    internal: true

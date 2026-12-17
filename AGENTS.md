@@ -21,15 +21,21 @@ Nothing that runs changes until step 3, so a fix is done when the cluster-servic
 
 ## Checks
 
-CI (`.github/workflows/test.yml`) builds and tests on Node 22, 24 and 26, then lints and runs
-`npm audit signatures`. Run the same before opening a PR:
+CI (`.github/workflows/test.yml`) builds and tests on Node 22, 24 and 26, lints, runs
+`npm audit signatures` and runs the end-to-end check. Run the same before opening a PR:
 
 ```bash
 npm ci
 npm run build
 npm run test
 npm run lint
+e2e/run.sh   # needs Docker with Compose
 ```
+
+`e2e/run.sh` builds the image from the checkout and runs it against a fresh Redis and a writer
+with speak-api's bullmq version, on an internal Docker network, then compares what the exporter
+reports with `e2e/expected.txt`. `e2e/run.sh --update` rewrites that file when a change means to
+alter the report.
 
 ## Rules
 

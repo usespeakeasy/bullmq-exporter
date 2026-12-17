@@ -47,3 +47,9 @@ jobs:
       - run: npm clean-install
       - run: npm audit signatures
       - run: npm run lint
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: e2e/run.sh
