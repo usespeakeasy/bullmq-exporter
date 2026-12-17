@@ -21,7 +21,8 @@ run with `node --test` through ts-node. ESLint 10 with typescript-eslint lints.
 
 ## What ships: the image
 
-The `Dockerfile` has three stages. The first two install the pnpm that `packageManager` names:
+The `Dockerfile` has three stages. The first two install pnpm with `scripts/install-pnpm.mjs`
+([pnpm and its cooldown](#pnpm-and-its-cooldown)):
 
 - **builder** (`node:<version>`): `pnpm install --frozen-lockfile` with devDependencies, then
   `pnpm run build`.
@@ -55,11 +56,16 @@ So:
 
 ## pnpm and its cooldown
 
-`package.json`'s `packageManager` pins pnpm by exact version and hash. A different pnpm on the path
-downloads that one and runs it, and the Dockerfile and CI install that version by reading the
-field. pnpm 12 also records it in a first YAML document of `pnpm-lock.yaml`
-(`packageManagerDependencies`, with each platform binary's integrity), so `--frozen-lockfile` fails
-when the field and the lockfile disagree. On github.com the dependency graph reads the second
+`package.json`'s `packageManager` pins pnpm by exact version and hash, and a different pnpm on the
+path downloads that one and runs it. pnpm 12 also records it in a first YAML document of
+`pnpm-lock.yaml` (`packageManagerDependencies`, with each platform binary's integrity), so
+`--frozen-lockfile` fails when the field and the lockfile disagree.
+
+The Dockerfile and CI install pnpm with `scripts/install-pnpm.mjs`: it fetches the
+`@pnpm/exe.<platform>` binary for that version with `npm pack`, checks it against the integrity the
+lockfile records, and copies it onto the path. Nothing from pnpm runs before that check, and its
+install scripts never do. `npm install -g pnpm` would check only the registry's own integrity, and
+would run pnpm's install scripts first. On github.com the dependency graph reads the second
 document, so Dependabot alerts still see the packages
 ([GitHub docs](https://docs.github.com/en/code-security/reference/supply-chain-security/supported-ecosystems-and-repositories#pnpm)).
 
@@ -105,7 +111,8 @@ npm view pnpm@<version> dist.integrity | sed 's/^sha512-//' | base64 -d | od -An
 ```
 
 Then run `pnpm install` once, without `--frozen-lockfile`, so the lockfile's first document records
-the new version, and commit both files. Check the new release's `engines.node` against CI's matrix
+the new version and its binaries' integrity, which `scripts/install-pnpm.mjs` checks. Commit both
+files. Check the new release's `engines.node` against CI's matrix
 (Node 22, 24 and 26), and read its changelog for settings that moved or changed defaults.
 
 ## Base image and Node

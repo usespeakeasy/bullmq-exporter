@@ -5,11 +5,9 @@ FROM node:24.24.0 AS builder
 WORKDIR /app
 
 COPY ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "./"]
+COPY scripts/install-pnpm.mjs scripts/
 
-# The pnpm that package.json's packageManager names. A global install ignores .npmrc, so the
-# cooldown is passed here.
-RUN npm install -g --min-release-age=7 "$(node -p 'require("./package.json").packageManager.split("+")[0]')" \
-    && pnpm install --frozen-lockfile
+RUN node scripts/install-pnpm.mjs /usr/local/bin && pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm run build
 
@@ -20,9 +18,9 @@ FROM node:24.24.0-alpine3.25 AS deps
 WORKDIR /app
 
 COPY ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "./"]
+COPY scripts/install-pnpm.mjs scripts/
 
-RUN npm install -g --min-release-age=7 "$(node -p 'require("./package.json").packageManager.split("+")[0]')" \
-    && pnpm install --frozen-lockfile --prod
+RUN node scripts/install-pnpm.mjs /usr/local/bin && pnpm install --frozen-lockfile --prod
 
 
 FROM node:24.24.0-alpine3.25
