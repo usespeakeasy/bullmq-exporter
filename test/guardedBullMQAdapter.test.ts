@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { mock, test } from "node:test";
+import { Queue } from "bullmq";
+import { GuardedBullMQAdapter } from "../src/controllers/guardedBullMQAdapter";
+
+const legacy = { key: "ca2ebde4", name: "send-digest", every: 3600000 };
+const scheduler = {
+  key: "daily",
+  name: "daily",
+  every: 86400000,
+  iterationCount: 1,
+  template: { data: { teamId: 7 } },
+};
+const emptyData = {
+  key: "empty",
+  name: "empty",
+  every: 86400000,
+  iterationCount: 1,
+};
+const limited = {
+  key: "limited",
+  name: "limited",
+  every: 3600000,
+  limit: 5,
+  iterationCount: 3,
+  template: { data: {} },
+};
+
+function adapter() {
+  const schedulers: Record<string, object> = {
+    [legacy.key]: legacy,
+    daily: scheduler,
+    empty: emptyData,
+    limited,
+  };
+  const queue = {
+    metaValues: { version: "bullmq:5.81.6" },
+    getJobScheduler: async (id: string) => schedulers[id],
+    upsertJobScheduler: mock.fn(async () => ({ id: "next" })),
+    add: mock.fn(async () => ({ id: "1" })),
+  };
+  return { board: new GuardedBullMQAdapter(queue as unknown as Queue), queue };
+}
+
+async function refusal(promise: Promise<unknown>) {
+  await assert.rejects(
+    promise,
+    (err: Error & { statusCode?: number }) => err.statusCode === 409
+  );
+}
+
+test("create refuses an id that already has a scheduler", async () => {
+  const { board, queue } = adapter();
+  await refusal(
+    board.createJobScheduler("daily", "other-job", {}, { every: 60000 })
+  );
+  assert.equal(queue.upsertJobScheduler.mock.callCount(), 0);
+  assert.equal(
+    await board.createJobScheduler("new-one", "new-one", {}, { every: 60000 }),
+    "created"
+  );
+});
+
+test("run now and edit refuse a legacy repeat job", async () => {
+  const { board, queue } = adapter();
+  await refusal(board.runJobSchedulerNow(legacy.key));
+  await refusal(board.updateJobScheduler(legacy.key, { every: 7200000 }));
+  assert.equal(queue.add.mock.callCount(), 0);
+  assert.equal(queue.upsertJobScheduler.mock.callCount(), 0);
+});
+
+test("edit refuses a scheduler with a run limit", async () => {
+  const { board, queue } = adapter();
+  await refusal(
+    board.updateJobScheduler("limited", { every: 7200000, limit: 5 })
+  );
+  assert.equal(queue.upsertJobScheduler.mock.callCount(), 0);
+});
+
+test("run now and edit still work on job schedulers, including ones with empty data", async () => {
+  const { board, queue } = adapter();
+  await board.runJobSchedulerNow("daily");
+  await board.runJobSchedulerNow("empty");
+  assert.equal(
+    await board.updateJobScheduler("daily", { every: 7200000 }),
+    "updated"
+  );
+  assert.equal(
+    await board.updateJobScheduler("empty", { every: 7200000 }),
+    "updated"
+  );
+  assert.equal(await board.runJobSchedulerNow("missing"), "not-found");
+  assert.equal(queue.add.mock.callCount(), 2);
+});
