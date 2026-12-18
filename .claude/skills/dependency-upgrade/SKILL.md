@@ -63,10 +63,10 @@ CI gets both tools from `jdx/mise-action`, which installs from `mise.lock` only 
 matrix job tests Node 22, 24 and 26, which the lock doesn't hold, so it takes Node from
 `actions/setup-node` and sets `MISE_ENABLE_TOOLS: pnpm`.
 
-The Dockerfile has no mise. Its builder and deps stages run `scripts/install-pnpm.mjs`, which
-downloads the pnpm release tarball `mise.lock` names for the stage's platform (glibc or musl),
-checks it against the lock's sha256, and copies the `pnpm` binary onto the path. Nothing from pnpm
-runs before that check. `npm install -g pnpm` would check only the registry's own integrity, and
+The Dockerfiles have no mise. The exporter's builder and deps stages, and the e2e writer's image,
+run `scripts/install-pnpm.mjs`, which downloads the pnpm release tarball `mise.lock` names for the
+stage's platform (glibc or musl), checks it against the lock's sha256, and copies the `pnpm` binary
+onto the path. Nothing from pnpm runs before that check. `npm install -g pnpm` would check only the registry's own integrity, and
 would run pnpm's install scripts first.
 
 pnpm reads only auth, registry and proxy settings from `.npmrc`. Its own settings are in
@@ -238,9 +238,13 @@ counted twice from then on.
 
 The writer (`e2e/writer`) pins the bullmq that speak-api runs, so the exporter reads queues that
 version wrote. Move it when speak-api's `bullmq` moves, not with Dependabot, and keep its Node
-`FROM` on the exporter's release. It is its own npm package (`package-lock.json`, and an `.npmrc`
-with `min-release-age=7`), outside pnpm's install and Dependabot's version updates, so move it with
-`npm install --prefix e2e/writer bullmq@<version>`. The Redis image follows cluster-services'
+`FROM` on the exporter's release. It is its own pnpm project, outside the exporter's install and
+Dependabot's version updates: its own `pnpm-lock.yaml`, and a `pnpm-workspace.yaml` with the root's
+cooldown and override and the `allowBuilds` decisions for its own packages. Change a cooldown or an
+override in both files. Move the writer's bullmq with
+`pnpm --dir e2e/writer add --save-exact bullmq@<version>`. Its image installs pnpm with
+`scripts/install-pnpm.mjs`, like the exporter's (`docker-compose.yml` passes the repository root as
+the `repo` build context). The Redis image follows cluster-services'
 `gke/shared/redis/kustomization.yaml` (8.10.3 on 2026-12-17). speak-api also writes some queues
 with `@taskforcesh/bullmq-pro`, a private package the writer doesn't install.
 

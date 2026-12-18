@@ -39,8 +39,8 @@ overrides) are in `pnpm-workspace.yaml`, not `.npmrc`.
 `e2e/run.sh` builds the image from the checkout and runs it against a fresh Redis and a writer
 with speak-api's bullmq version, on an internal Docker network, then compares what the exporter
 reports with `e2e/expected.txt`. `e2e/run.sh --update` rewrites that file when a change means to
-alter the report. The writer (`e2e/writer`) is its own npm package, with its own lockfile, outside
-pnpm's install.
+alter the report. The writer (`e2e/writer`) is its own pnpm project, with its own
+`pnpm-workspace.yaml` and lockfile, outside the exporter's install.
 
 ## Rules
 

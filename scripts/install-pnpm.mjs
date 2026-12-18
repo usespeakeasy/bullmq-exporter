@@ -1,6 +1,7 @@
 // Installs the pnpm binary that mise.lock pins, checked against the sha256 it records for this
 // platform, so no unchecked code runs before `pnpm install --frozen-lockfile`. The Dockerfile uses
-// it; CI and local setups get pnpm from mise. Run it from the repository root:
+// it, as does e2e/writer/Dockerfile; CI and local setups get pnpm from mise. Run it from the
+// directory that holds mise.lock:
 // node scripts/install-pnpm.mjs <bin-dir>
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -9,6 +10,7 @@ import {
   copyFileSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { Buffer } from "node:buffer";
@@ -51,6 +53,7 @@ writeFileSync(tarball, body);
 execFileSync("tar", ["xzf", tarball, "-C", dir, "pnpm"]);
 copyFileSync(join(dir, "pnpm"), join(binDir, "pnpm"));
 chmodSync(join(binDir, "pnpm"), 0o755);
+rmSync(dir, { recursive: true, force: true });
 console.log(
   `Installed pnpm ${version} for ${platform} (sha256:${actual}) to ${binDir}`
 );
