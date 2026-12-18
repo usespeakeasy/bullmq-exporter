@@ -1,0 +1,15 @@
+{
+  "redis": {
+    "host": "redis:6379",
+    "username": "default",
+    "password": "e2e-only",
+    "ssl": false,
+    "database": 0
+  },
+  "cookieSecret": "e2e-only-cookie-secret",
+  "cookieMaxAge": "1h",
+  "users": [
+    { "username": "admin", "password": "e2e-admin", "role": "admin" },
+    { "username": "user", "password": "e2e-user", "role": "user" }
+  ]
+}
