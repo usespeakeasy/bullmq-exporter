@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { Router } from "express";
 import express from "express";
 import session from "express-session";
@@ -8,6 +9,8 @@ import { Strategy as LocalStrategy } from "passport-local";
 import { ensureLoggedIn } from "connect-ensure-login";
 import { Queue } from "bullmq";
 import { GuardedBullMQAdapter } from "./guardedBullMQAdapter";
+import { LoginThrottle } from "./loginThrottle";
+import { sameOriginWrites } from "./requestGuards";
 import { renderLoginPage } from "./views/login";
 import logger from "../logger";
 function parseDuration(str: string): number | null {
@@ -34,14 +37,30 @@ export interface DashboardOptions {
   queues: Array<Queue>;
 }
 
+const maxFailedLogins = 5;
+const failedLoginWindowMs = 15 * 60 * 1000;
+
 let users: Map<string, User> = new Map();
+let loginThrottle = new LoginThrottle(maxFailedLogins, failedLoginWindowMs);
+
+function passwordMatches(expected: string, given: string): boolean {
+  const a = Buffer.from(expected);
+  const b = Buffer.from(given);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 passport.use(
+  // Passport takes the username from the body or the query string, so the lock is checked here,
+  // on the username it resolved. A locked username gets the same answer as a wrong password.
   new LocalStrategy(function (username, password, cb) {
+    if (loginThrottle.isLocked(username)) return cb(null, false);
     const user = users.get(username);
-    if (user !== undefined && user.password === password) {
+    if (user === undefined) return cb(null, false);
+    if (passwordMatches(user.password, password)) {
+      loginThrottle.reset(username);
       return cb(null, { user: user.username, role: user.role });
     }
+    loginThrottle.recordFailure(username);
     return cb(null, false);
   })
 );
@@ -68,6 +87,7 @@ export function ConfigureRoutes(app: Router, opts: DashboardOptions) {
   const queues = opts.queues;
   const cookieMaxAge = parseDuration(opts.cookieMaxAge);
   users = new Map(opts.users.map((u) => [u.username, u]));
+  loginThrottle = new LoginThrottle(maxFailedLogins, failedLoginWindowMs);
 
   logger.info(
     `Setting up routes for dashboard with basePath ${
@@ -77,13 +97,19 @@ export function ConfigureRoutes(app: Router, opts: DashboardOptions) {
   const failedLoginRedirect = basePath + "/ui/login?invalid=true";
   const requireLoginRedirect = basePath + "/ui/login";
 
+  app.use(sameOriginWrites);
   app.use(passport.initialize());
   app.use(
     session({
       secret: cookieSecret,
       saveUninitialized: true,
       resave: true,
-      cookie: { maxAge: cookieMaxAge ?? undefined },
+      // "auto": Secure only on HTTPS requests. The clusters serve the dashboard over HTTP on WARP.
+      cookie: {
+        maxAge: cookieMaxAge ?? undefined,
+        sameSite: "lax",
+        secure: "auto",
+      },
     })
   );
   app.use(express.urlencoded({ extended: false }));
@@ -91,7 +117,12 @@ export function ConfigureRoutes(app: Router, opts: DashboardOptions) {
 
   app.get(`/ui/login`, (req, res) => {
     res.send(
-      renderLoginPage(req.query.invalid === "true", requireLoginRedirect)
+      renderLoginPage(
+        req.query.invalid === "true",
+        requireLoginRedirect,
+        maxFailedLogins,
+        failedLoginWindowMs / 60000,
+      ),
     );
   });
 

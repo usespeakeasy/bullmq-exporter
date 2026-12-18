@@ -80,13 +80,23 @@ const loginPage = `
             <input type="password" name="password" placeholder="Password"/>
             <button>Login</button>
             <% if (invalid) { %>
-                <p class="message error">Invalid username or password.</p>
+                <p class="message error">Invalid username or password. After <%= maxFailures %> failed attempts, a username is locked for <%= lockMinutes %> minutes.</p>
             <% } %>
         </form>
     </div>
 </div>
 `;
 
-export function renderLoginPage(invalid: boolean, loginPath: string) {
-  return ejs.render(loginPage, { invalid: invalid, loginPath: loginPath });
+export function renderLoginPage(
+  invalid: boolean,
+  loginPath: string,
+  maxFailures: number,
+  lockMinutes: number,
+) {
+  return ejs.render(loginPage, {
+    invalid,
+    loginPath,
+    maxFailures,
+    lockMinutes,
+  });
 }
