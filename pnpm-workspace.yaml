@@ -6,8 +6,6 @@ minimumReleaseAge: 10080
 allowBuilds:
   # A fallback build; the platform package's prebuilt binary loads without it.
   msgpackr-extract: false
-  # macOS only (nodemon's watcher); the package ships its binary.
-  fsevents: false
 
 # bullmq pins its dependencies exactly. What each override fixes and what retires it: the
 # dependency-upgrade skill.

@@ -12,7 +12,7 @@
     "run": "node dist/server.js",
     "dev": "ts-node src/server.ts",
     "ts-node": "ts-node src/server.ts",
-    "nodemon": "nodemon"
+    "watch": "node --watch --watch-path=src --watch-kill-signal=SIGKILL --require ts-node/register src/server.ts"
   },
   "keywords": [],
   "author": "",
@@ -50,17 +50,9 @@
     "@typescript/native": "npm:typescript@^7.0.2",
     "eslint": "^10.8.0",
     "globals": "^17.8.0",
-    "nodemon": "^3.1.14",
     "prettier": "3.10.2",
     "ts-node": "^10.9.1",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.65.0"
-  },
-  "nodemonConfig": {
-    "watch": [
-      "src"
-    ],
-    "ext": "ts",
-    "exec": "npx ts-node src/server.ts"
   }
 }
