@@ -26,10 +26,15 @@ jobs:
           - 26
     runs-on: ubuntu-latest
     env:
-      # Overrides mise.toml's node for this job; pnpm still comes from mise.lock.
-      MISE_NODE_VERSION: ${{ matrix.node-version }}
+      # mise installs from mise.lock only (mise-action adds --locked), which pins one Node. This
+      # job takes Node from the matrix and only pnpm from mise.
+      MISE_ENABLE_TOOLS: pnpm
     steps:
       - uses: actions/checkout@v7.0.1
+      - name: Use Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: ${{ matrix.node-version }}
       - uses: jdx/mise-action@v5.5.0
         with:
           version: 2026.11.9

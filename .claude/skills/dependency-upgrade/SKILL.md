@@ -59,8 +59,9 @@ So:
 `mise.toml` pins Node and pnpm to exact versions, as in Speak's other repos, and `mise.lock` records
 the sha256 of each platform's download. `mise install` refuses a download that doesn't match.
 `engines.pnpm` (`>=12.0.0`) in `package.json` makes an older pnpm refuse to run in the checkout.
-CI gets both tools from `jdx/mise-action`. The matrix job sets `MISE_NODE_VERSION` to test Node 22
-and 26 too, and pnpm still comes from `mise.lock`.
+CI gets both tools from `jdx/mise-action`, which installs from `mise.lock` only (`--locked`). The
+matrix job tests Node 22, 24 and 26, which the lock doesn't hold, so it takes Node from
+`actions/setup-node` and sets `MISE_ENABLE_TOOLS: pnpm`.
 
 The Dockerfile has no mise. Its builder and deps stages run `scripts/install-pnpm.mjs`, which
 downloads the pnpm release tarball `mise.lock` names for the stage's platform (glibc or musl),
