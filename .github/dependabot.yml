@@ -9,9 +9,6 @@ updates:
     cooldown:
       default-days: 7
     ignore:
-      # The tests run through ts-node, which needs TypeScript's JS API, and TypeScript 7 ships none.
-      - dependency-name: typescript
-        update-types: [version-update:semver-major]
       # @types/node follows the Node major the image runs (mise.toml, Dockerfile).
       - dependency-name: "@types/node"
         update-types: [version-update:semver-major]
