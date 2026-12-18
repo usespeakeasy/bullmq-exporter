@@ -12,7 +12,7 @@ updates:
       # The tests run through ts-node, which needs TypeScript's JS API, and TypeScript 7 ships none.
       - dependency-name: typescript
         update-types: [version-update:semver-major]
-      # @types/node follows the Node major the image runs (Dockerfile, .nvmrc).
+      # @types/node follows the Node major the image runs (mise.toml, Dockerfile).
       - dependency-name: "@types/node"
         update-types: [version-update:semver-major]
 
@@ -30,7 +30,7 @@ updates:
         patterns:
           - node
     ignore:
-      # A Node major also moves .nvmrc, the CI matrix and @types/node, so it gets its own PR.
+      # A Node major also moves mise.toml, mise.lock, the CI matrix and @types/node, so it gets its own PR.
       - dependency-name: node
         update-types: [version-update:semver-major]
 

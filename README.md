@@ -60,9 +60,10 @@ Note that not all values are supported.
 
 ### Local
 
-1. Install the dependencies
+1. Install the pinned Node and pnpm with [mise](https://mise.jdx.dev), then the dependencies
 
 ```bash
+mise install
 pnpm install
 ```
 

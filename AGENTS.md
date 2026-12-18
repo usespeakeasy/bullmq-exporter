@@ -32,9 +32,9 @@ pnpm run lint
 e2e/run.sh   # needs Docker with Compose
 ```
 
-The project uses pnpm, at the version `packageManager` in `package.json` names; another pnpm
-switches to that one. Its settings (the 7-day cooldown, install-script decisions, overrides) are in
-`pnpm-workspace.yaml`, not `.npmrc`.
+`mise install` sets up the Node and pnpm versions `mise.toml` pins, as in Speak's other repos;
+`mise.lock` holds their checksums. pnpm's settings (the 7-day cooldown, install-script decisions,
+overrides) are in `pnpm-workspace.yaml`, not `.npmrc`.
 
 `e2e/run.sh` builds the image from the checkout and runs it against a fresh Redis and a writer
 with speak-api's bullmq version, on an internal Docker network, then compares what the exporter

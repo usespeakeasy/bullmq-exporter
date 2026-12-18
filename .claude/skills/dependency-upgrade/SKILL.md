@@ -1,6 +1,6 @@
 ---
 name: dependency-upgrade
-description: Upgrade discipline for bullmq-exporter — what ships (the runtime image's `dependencies` at their locked versions, on a node alpine base), the pnpm cooldown and how to confirm it, the pnpm, base image and Node pins, packages that move together (bullmq with ioredis and speak-api's bullmq major), checking changed versions for CVEs/GHSAs, Dependabot PRs and alerts, the evidence each bump needs against a real Redis, and the PR shape (dependencies label, release tag, cluster-services pin). Use when bumping versions, editing package.json (including `packageManager`), pnpm-lock.yaml, pnpm-workspace.yaml, .npmrc, .nvmrc, the Dockerfile's FROM lines, e2e/ or .github/dependabot.yml, triaging Dependabot PRs, alerts, `pnpm audit` or container-scan findings, or before committing any change that adds or moves a dependency version.
+description: Upgrade discipline for bullmq-exporter — what ships (the runtime image's `dependencies` at their locked versions, on a node alpine base), the pnpm cooldown and how to confirm it, the mise pins for Node and pnpm, the base image, packages that move together (bullmq with ioredis and speak-api's bullmq major), checking changed versions for CVEs/GHSAs, Dependabot PRs and alerts, the evidence each bump needs against a real Redis, and the PR shape (dependencies label, release tag, cluster-services pin). Use when bumping versions, editing package.json, pnpm-lock.yaml, pnpm-workspace.yaml, mise.toml, mise.lock, .npmrc, the Dockerfile's FROM lines, e2e/ or .github/dependabot.yml, triaging Dependabot PRs, alerts, `pnpm audit` or container-scan findings, or before committing any change that adds or moves a dependency version.
 ---
 
 # Dependency Upgrades
@@ -56,18 +56,17 @@ So:
 
 ## pnpm and its cooldown
 
-`package.json`'s `packageManager` pins pnpm by exact version and hash, and a different pnpm on the
-path downloads that one and runs it. pnpm 12 also records it in a first YAML document of
-`pnpm-lock.yaml` (`packageManagerDependencies`, with each platform binary's integrity), so
-`--frozen-lockfile` fails when the field and the lockfile disagree.
+`mise.toml` pins Node and pnpm to exact versions, as in Speak's other repos, and `mise.lock` records
+the sha256 of each platform's download. `mise install` refuses a download that doesn't match.
+`engines.pnpm` (`>=12.0.0`) in `package.json` makes an older pnpm refuse to run in the checkout.
+CI gets both tools from `jdx/mise-action`. The matrix job sets `MISE_NODE_VERSION` to test Node 22
+and 26 too, and pnpm still comes from `mise.lock`.
 
-The Dockerfile and CI install pnpm with `scripts/install-pnpm.mjs`: it fetches the
-`@pnpm/exe.<platform>` binary for that version with `npm pack`, checks it against the integrity the
-lockfile records, and copies it onto the path. Nothing from pnpm runs before that check, and its
-install scripts never do. `npm install -g pnpm` would check only the registry's own integrity, and
-would run pnpm's install scripts first. On github.com the dependency graph reads the second
-document, so Dependabot alerts still see the packages
-([GitHub docs](https://docs.github.com/en/code-security/reference/supply-chain-security/supported-ecosystems-and-repositories#pnpm)).
+The Dockerfile has no mise. Its builder and deps stages run `scripts/install-pnpm.mjs`, which
+downloads the pnpm release tarball `mise.lock` names for the stage's platform (glibc or musl),
+checks it against the lock's sha256, and copies the `pnpm` binary onto the path. Nothing from pnpm
+runs before that check. `npm install -g pnpm` would check only the registry's own integrity, and
+would run pnpm's install scripts first.
 
 pnpm reads only auth, registry and proxy settings from `.npmrc`. Its own settings are in
 `pnpm-workspace.yaml`:
@@ -100,27 +99,38 @@ else echo "GUARD NOT CONFIRMED"; fi
   versions.
 - **Check a version's age** with `npm view <pkg> time --json`, indexed by the exact version.
 
-### Moving pnpm
+### Moving pnpm or Node in mise
 
-Take a pnpm release at least 7 days old with no advisories (OSV and the npm bulk API, as in
-[Checking changed versions](#checking-changed-versions)). Set `packageManager` to
-`pnpm@<version>+sha512.<hex>`, where the hex is the tarball's integrity decoded from base64:
+Take a release at least 7 days old with no advisories (for pnpm, OSV and the npm bulk API, as in
+[Checking changed versions](#checking-changed-versions)). Change the version in `mise.toml`, then
+run `mise lock`, which rewrites `mise.lock` with every platform's checksum. Commit both files;
+`test/pins.test.ts` fails when they disagree. For pnpm, check the release's `engines.node` against
+CI's matrix (Node 22, 24 and 26), and read its changelog for settings that moved or changed
+defaults.
 
-```bash
-npm view pnpm@<version> dist.integrity | sed 's/^sha512-//' | base64 -d | od -An -tx1 | tr -d ' \n'
-```
+A cloud session can't run `mise lock`: it reads pnpm's releases through GitHub's API and mise's own
+version service, which those sessions don't reach. There, write the entries by hand in the same
+shape:
 
-Then run `pnpm install` once, without `--frozen-lockfile`, so the lockfile's first document records
-the new version and its binaries' integrity, which `scripts/install-pnpm.mjs` checks. Commit both
-files. Check the new release's `engines.node` against CI's matrix
-(Node 22, 24 and 26), and read its changelog for settings that moved or changed defaults.
+- **Node:** the checksums are in `https://nodejs.org/dist/v<version>/SHASUMS256.txt`. The musl
+  builds are on `unofficial-builds.nodejs.org`; copy those from another Speak repo's `mise.lock` on
+  the same version, or leave them out (no one here runs mise on Alpine).
+- **pnpm:** download each `pnpm-<platform>.tar.gz` (and `pnpm-win32-x64.zip`) from
+  `https://github.com/pnpm/pnpm/releases/download/v<version>/` and hash it with `sha256sum`. The
+  binary inside must match the one in `@pnpm/exe.<platform>` on npm
+  (`npm pack @pnpm/exe.linux-x64@<version>`), which checks the download against the registry.
+- **Prove it:** `MISE_LOCKED=1 mise install` in the checkout installs only from the lock and fails
+  on a wrong checksum.
 
 ## Base image and Node
 
 The three `FROM` lines name literal tags because Dependabot can't follow `ARG`-interpolated ones.
-Keep them on the same Node release, along with `e2e/writer/Dockerfile` (Dependabot's `node` group
-moves all four in one PR), and keep `.nvmrc` (`24`) and CI's matrix on the same major.
-Dependabot ignores Node majors: a major moves `.nvmrc`, the matrix and `@types/node` in its own PR.
+Keep them on `mise.toml`'s Node release, along with `e2e/writer/Dockerfile`; `test/pins.test.ts`
+fails when any of them differs. Dependabot's `node` group moves all four tags in one PR but can't
+move mise, so that PR fails the test. Supersede it with your own PR that moves the tags,
+`mise.toml` and `mise.lock` together ([Moving pnpm or Node in mise](#moving-pnpm-or-node-in-mise)).
+Keep CI's matrix on the same major. Dependabot ignores Node majors: a major moves `mise.toml`,
+`mise.lock`, the matrix and `@types/node` in its own PR.
 
 - **Pick a Node release at least 7 days old.** `curl -s https://nodejs.org/dist/index.json` lists
   each release's date and whether it was a security release. The day there can be a day early, so
@@ -160,8 +170,8 @@ Follow greenhouse's
 [Dependabot PRs](https://github.com/usespeakeasy/greenhouse/blob/develop/agent_docs/patterns/dependency-cooldown.md#dependabot-prs)
 section. Here that means: check out its head, merge `origin/main` into it locally, run the checks
 below, and confirm every moved version is past the cooldown. Dependabot's `npm` ecosystem updates
-`pnpm-lock.yaml`, and CI's frozen install fails if it no longer matches `package.json` or
-`packageManager`. Its `cooldown` covers version updates
+`pnpm-lock.yaml`, and CI's frozen install fails if it no longer matches `package.json`. Its
+`cooldown` covers version updates
 only, so a security PR can propose a release from inside the window. Supersede it with your own PR
 when it splits a family or needs a code change. Never push to its branch, and don't close a
 superseded one by hand: Dependabot closes it once `main` takes the version.

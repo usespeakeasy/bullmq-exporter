@@ -19,22 +19,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Non-EOL lines only. 24 is what Dockerfile/.nvmrc ship; 26 is pre-LTS forward coverage.
+        # Non-EOL lines only. 24 is what mise.toml and the Dockerfile ship; 26 is pre-LTS forward coverage.
         node-version:
           - 22
           - 24
           - 26
     runs-on: ubuntu-latest
+    env:
+      # Overrides mise.toml's node for this job; pnpm still comes from mise.lock.
+      MISE_NODE_VERSION: ${{ matrix.node-version }}
     steps:
       - uses: actions/checkout@v7.0.1
-      - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v7.1.0
+      - uses: jdx/mise-action@v5.5.0
         with:
-          node-version: ${{ matrix.node-version }}
-      - run: |
-          mkdir -p "$RUNNER_TEMP/pnpm"
-          node scripts/install-pnpm.mjs "$RUNNER_TEMP/pnpm"
-          echo "$RUNNER_TEMP/pnpm" >> "$GITHUB_PATH"
+          version: 2026.11.9
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
       - run: pnpm run test
@@ -43,13 +41,9 @@ jobs:
     needs: test_matrix
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: jdx/mise-action@v5.5.0
         with:
-          node-version: lts/*
-      - run: |
-          mkdir -p "$RUNNER_TEMP/pnpm"
-          node scripts/install-pnpm.mjs "$RUNNER_TEMP/pnpm"
-          echo "$RUNNER_TEMP/pnpm" >> "$GITHUB_PATH"
+          version: 2026.11.9
       - run: pnpm install --frozen-lockfile
       - run: pnpm audit signatures
       - run: pnpm run lint

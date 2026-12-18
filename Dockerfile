@@ -1,10 +1,10 @@
 # Dependabot reads these FROM lines and can't follow ARG-interpolated tags. Keep every stage on
-# the same Node release.
+# mise.toml's Node release; test/pins.test.ts fails when they differ.
 FROM node:24.24.0 AS builder
 
 WORKDIR /app
 
-COPY ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "./"]
+COPY ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "mise.lock", "./"]
 COPY scripts/install-pnpm.mjs scripts/
 
 RUN node scripts/install-pnpm.mjs /usr/local/bin && pnpm install --frozen-lockfile
@@ -17,7 +17,7 @@ FROM node:24.24.0-alpine3.25 AS deps
 
 WORKDIR /app
 
-COPY ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "./"]
+COPY ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "mise.lock", "./"]
 COPY scripts/install-pnpm.mjs scripts/
 
 RUN node scripts/install-pnpm.mjs /usr/local/bin && pnpm install --frozen-lockfile --prod
