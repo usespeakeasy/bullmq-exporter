@@ -54,19 +54,19 @@ function adapter() {
 async function refusal(promise: Promise<unknown>) {
   await assert.rejects(
     promise,
-    (err: Error & { statusCode?: number }) => err.statusCode === 409
+    (err: Error & { statusCode?: number }) => err.statusCode === 409,
   );
 }
 
 test("create refuses an id that already has a scheduler", async () => {
   const { board, queue } = adapter();
   await refusal(
-    board.createJobScheduler("daily", "other-job", {}, { every: 60000 })
+    board.createJobScheduler("daily", "other-job", {}, { every: 60000 }),
   );
   assert.equal(queue.upsertJobScheduler.mock.callCount(), 0);
   assert.equal(
     await board.createJobScheduler("new-one", "new-one", {}, { every: 60000 }),
-    "created"
+    "created",
   );
 });
 
@@ -81,7 +81,7 @@ test("run now and edit refuse a legacy repeat job", async () => {
 test("edit refuses a scheduler with a run limit", async () => {
   const { board, queue } = adapter();
   await refusal(
-    board.updateJobScheduler("limited", { every: 7200000, limit: 5 })
+    board.updateJobScheduler("limited", { every: 7200000, limit: 5 }),
   );
   assert.equal(queue.upsertJobScheduler.mock.callCount(), 0);
 });
@@ -92,11 +92,11 @@ test("run now and edit still work on job schedulers, including ones with empty d
   await board.runJobSchedulerNow("empty");
   assert.equal(
     await board.updateJobScheduler("daily", { every: 7200000 }),
-    "updated"
+    "updated",
   );
   assert.equal(
     await board.updateJobScheduler("empty", { every: 7200000 }),
-    "updated"
+    "updated",
   );
   assert.equal(await board.runJobSchedulerNow("missing"), "not-found");
   assert.equal(queue.add.mock.callCount(), 2);
@@ -109,14 +109,14 @@ test("an unregistered id containing a colon is not mistaken for a scheduler", as
       "billing:daily",
       "billing",
       {},
-      { every: 60000 }
+      { every: 60000 },
     ),
-    "created"
+    "created",
   );
   assert.equal(await board.runJobSchedulerNow("billing:weekly"), "not-found");
   assert.equal(
     await board.updateJobScheduler("billing:weekly", { every: 60000 }),
-    "not-found"
+    "not-found",
   );
   assert.equal(queue.upsertJobScheduler.mock.callCount(), 1);
   assert.equal(queue.add.mock.callCount(), 0);

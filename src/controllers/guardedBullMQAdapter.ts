@@ -20,7 +20,7 @@ export class GuardedBullMQAdapter extends BullMQAdapter {
 
   constructor(
     queue: Queue,
-    options?: ConstructorParameters<typeof BullMQAdapter>[1]
+    options?: ConstructorParameters<typeof BullMQAdapter>[1],
   ) {
     super(queue, options);
     this.bullQueue = queue;
@@ -36,7 +36,7 @@ export class GuardedBullMQAdapter extends BullMQAdapter {
     const [id] = args;
     if (await this.registered(id)) {
       throw refused(
-        `A job scheduler with id "${id}" already exists in this queue`
+        `A job scheduler with id "${id}" already exists in this queue`,
       );
     }
     return super.createJobScheduler(...args);
@@ -52,7 +52,7 @@ export class GuardedBullMQAdapter extends BullMQAdapter {
     }
     if (scheduler.limit) {
       throw refused(
-        "Editing a scheduler with a run limit would restart its run count"
+        "Editing a scheduler with a run limit would restart its run count",
       );
     }
     return super.updateJobScheduler(id, repeat);
@@ -65,7 +65,7 @@ export class GuardedBullMQAdapter extends BullMQAdapter {
     }
     if (isLegacyRepeat(scheduler)) {
       throw refused(
-        "Running a legacy repeat job now would add it without its job data"
+        "Running a legacy repeat job now would add it without its job data",
       );
     }
     return super.runJobSchedulerNow(id);
