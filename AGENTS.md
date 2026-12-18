@@ -39,6 +39,10 @@ pnpm run lint
 e2e/run.sh   # needs Docker with Compose
 ```
 
+A ruleset on `main` makes every change a squash-merged PR with one approval and the `test` and
+`e2e` checks passing, and blocks force-pushes and branch deletion. If you rename either job, update
+the ruleset in the same change, or every PR waits on a check that never reports.
+
 `mise install` sets up the Node and pnpm versions `mise.toml` pins, as in Speak's other repos;
 `mise.lock` holds their checksums. pnpm's settings (the 7-day cooldown, install-script decisions,
 overrides) are in `pnpm-workspace.yaml`, not `.npmrc`.
