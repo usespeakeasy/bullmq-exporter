@@ -12,7 +12,7 @@
     "run": "node dist/server.js",
     "dev": "ts-node src/server.ts",
     "ts-node": "ts-node src/server.ts",
-    "watch": "node --watch --watch-kill-signal=SIGKILL --require ts-node/register src/server.ts"
+    "watch": "node --watch --watch-path=src --watch-kill-signal=SIGKILL --require ts-node/register src/server.ts"
   },
   "keywords": [],
   "author": "",
