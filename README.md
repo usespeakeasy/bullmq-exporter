@@ -21,6 +21,10 @@ The following section will provide a brief overview of the libraries and practic
 
 Implemented by using [@bull-board](https://github.com/felixmosh/bull-board) and secured using [passport](https://www.passportjs.org/).
 
+- The session cookie is `SameSite=Lax`, and it's `Secure` only when the request came over HTTPS.
+- A `POST`, `PUT`, `PATCH` or `DELETE` that a browser sends from another origin gets a 403, judged by its `Sec-Fetch-Site` or `Origin` header.
+- Five failed logins within 15 minutes lock that username until the oldest of them is 15 minutes old. The count is per username, because behind WARP every request comes from the same address.
+
 ### Prometheus Exporter
 
 Strongly influenced by [bull_exporter](https://github.com/UpHabit/bull_exporter). Which uses the old bull library.

@@ -79,7 +79,9 @@ const loginPage = `
             <input type="text" name="username" placeholder="Username"/>
             <input type="password" name="password" placeholder="Password"/>
             <button>Login</button>
-            <% if (invalid) { %>
+            <% if (locked) { %>
+                <p class="message error">Too many failed logins. Try again later.</p>
+            <% } else if (invalid) { %>
                 <p class="message error">Invalid username or password.</p>
             <% } %>
         </form>
@@ -87,6 +89,10 @@ const loginPage = `
 </div>
 `;
 
-export function renderLoginPage(invalid: boolean, loginPath: string) {
-  return ejs.render(loginPage, { invalid: invalid, loginPath: loginPath });
+export function renderLoginPage(
+  invalid: boolean,
+  locked: boolean,
+  loginPath: string,
+) {
+  return ejs.render(loginPage, { invalid, locked, loginPath });
 }
