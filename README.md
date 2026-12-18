@@ -23,7 +23,7 @@ Implemented by using [@bull-board](https://github.com/felixmosh/bull-board) and 
 
 - The session cookie is `SameSite=Lax`, and it's `Secure` only when the request came over HTTPS.
 - A `POST`, `PUT`, `PATCH` or `DELETE` that a browser sends from another origin gets a 403, judged by its `Sec-Fetch-Site` or `Origin` header.
-- Five failed logins within 15 minutes lock that username until the oldest of them is 15 minutes old. The count is per username, because behind WARP every request comes from the same address.
+- Five failed logins within 15 minutes lock that username until the oldest of them is 15 minutes old. The count is per username, because behind WARP every request comes from the same address. A locked username gets the same answer as a wrong password, so the login page doesn't tell anyone which usernames exist.
 
 ### Prometheus Exporter
 

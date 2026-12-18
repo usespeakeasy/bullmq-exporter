@@ -19,6 +19,7 @@ before(async () => {
       { username: "viewer", password: "viewer-pw", role: "user" },
       { username: "locked", password: "locked-pw", role: "user" },
       { username: "forgetful", password: "forgetful-pw", role: "user" },
+      { username: "queried", password: "queried-pw", role: "admin" },
     ],
     cookieSecret: "test-only",
     cookieMaxAge: "1h",
@@ -111,13 +112,35 @@ test("five failed logins lock that username only", async () => {
     assert.equal(res.headers.get("location"), "/bullmq/ui/login?invalid=true");
   }
   const right = await login("locked", "locked-pw");
-  assert.equal(right.headers.get("location"), "/bullmq/ui/login?locked=true");
+  assert.equal(right.headers.get("location"), "/bullmq/ui/login?invalid=true");
 
-  const page = await fetch(`${base}/bullmq/ui/login?locked=true`);
-  assert.match(await page.text(), /Too many failed logins/);
+  const page = await fetch(`${base}/bullmq/ui/login?invalid=true`);
+  assert.match(
+    await page.text(),
+    /After 5 failed attempts, a username is locked for 15 minutes/,
+  );
 
   const other = await login("viewer", "viewer-pw");
   assert.equal(other.headers.get("location"), "/bullmq/ui");
+});
+
+test("a username in the query string is held to the same lock", async () => {
+  const viaQuery = (password: string) =>
+    fetch(`${base}/bullmq/ui/login?username=queried`, {
+      method: "POST",
+      redirect: "manual",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ password }),
+    });
+  const first = await viaQuery("queried-pw");
+  assert.equal(first.headers.get("location"), "/bullmq/ui/admin");
+  for (let i = 0; i < 5; i++) await viaQuery("wrong");
+  for (const res of [
+    await viaQuery("queried-pw"),
+    await login("queried", "queried-pw"),
+  ]) {
+    assert.equal(res.headers.get("location"), "/bullmq/ui/login?invalid=true");
+  }
 });
 
 test("a successful login clears that username's failures", async () => {
@@ -133,7 +156,7 @@ test("a successful login clears that username's failures", async () => {
   assert.equal(res.headers.get("location"), "/bullmq/ui");
 });
 
-test("failed logins for unknown usernames aren't tracked", async () => {
+test("unknown usernames get the same answer as a locked one", async () => {
   for (let i = 0; i < 6; i++) {
     const res = await login(`nobody-${i % 2}`, "wrong");
     assert.equal(res.headers.get("location"), "/bullmq/ui/login?invalid=true");

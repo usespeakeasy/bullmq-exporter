@@ -50,7 +50,10 @@ function passwordMatches(expected: string, given: string): boolean {
 }
 
 passport.use(
+  // Passport takes the username from the body or the query string, so the lock is checked here,
+  // on the username it resolved. A locked username gets the same answer as a wrong password.
   new LocalStrategy(function (username, password, cb) {
+    if (loginThrottle.isLocked(username)) return cb(null, false);
     const user = users.get(username);
     if (user === undefined) return cb(null, false);
     if (passwordMatches(user.password, password)) {
@@ -92,7 +95,6 @@ export function ConfigureRoutes(app: Router, opts: DashboardOptions) {
     }`
   );
   const failedLoginRedirect = basePath + "/ui/login?invalid=true";
-  const lockedLoginRedirect = basePath + "/ui/login?locked=true";
   const requireLoginRedirect = basePath + "/ui/login";
 
   app.use(sameOriginWrites);
@@ -117,21 +119,15 @@ export function ConfigureRoutes(app: Router, opts: DashboardOptions) {
     res.send(
       renderLoginPage(
         req.query.invalid === "true",
-        req.query.locked === "true",
         requireLoginRedirect,
+        maxFailedLogins,
+        failedLoginWindowMs / 60000,
       ),
     );
   });
 
   app.post(
     `/ui/login`,
-    (req, res, next) => {
-      const username = req.body?.username;
-      if (typeof username === "string" && loginThrottle.isLocked(username)) {
-        return res.redirect(lockedLoginRedirect);
-      }
-      next();
-    },
     passport.authenticate("local", { failureRedirect: failedLoginRedirect }),
     (req, res) => {
       const user = (req.session as any)?.passport.user;
