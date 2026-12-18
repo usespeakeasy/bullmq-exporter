@@ -1,6 +1,6 @@
 import * as bullmq from "bullmq";
 import Redis from "ioredis";
-import * as prom_client from "prom-client";
+import * as prom_client from "@prometheus-io/client";
 import logger from "../logger";
 import { PrometheusMonitoredQueue } from "./promQueue";
 
