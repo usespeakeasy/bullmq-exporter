@@ -13,7 +13,7 @@ greenhouse's
 [dependency cooldown](https://github.com/usespeakeasy/greenhouse/blob/develop/agent_docs/patterns/dependency-cooldown.md).
 This skill holds what's specific to this repo.
 
-**Stack:** a Node 24 CommonJS service in TypeScript 4.9, built with `tsc` into `dist/`. At runtime:
+**Stack:** a Node 24 CommonJS service in TypeScript 7, built with `tsc` into `dist/`. At runtime:
 Express 5, bullmq and ioredis (the queues), @prometheus-io/client (`/prometheus/metrics`; it was
 prom-client until 0.16.0), @bull-board/api and @bull-board/express (the dashboard), passport,
 passport-local, express-session and connect-ensure-login (its login), ejs (the login page), winston
@@ -162,7 +162,7 @@ runs, and why. `pnpm ignored-builds` lists the packages whose scripts were skipp
 | `bullmq`'s pinned dependencies | bullmq pins all of its dependencies (`semver`, `msgpackr`, `tslib`, `cron-parser`, ioredis in 5.x) to exact versions, so `pnpm update` can't move them. Fix an advisory in one with an entry under `overrides` in `pnpm-workspace.yaml` keyed on the pinned version, within the major (`semver@7.8.5: 7.8.6`), and say in the PR what retires it (bullmq moving its pin past the fix). `pnpm why <pkg> --prod` must then show only the fixed version |
 | `@bull-board/api`, `@bull-board/express` | One monorepo, released together; `@bull-board/api` peers `@bull-board/ui` at its own version. Keep both on the same version, and check `npm view @bull-board/api@<version> peerDependencies` for the bullmq range |
 | `typescript-eslint`, `@typescript-eslint/parser`, `@typescript-eslint/eslint-plugin` | One monorepo; move them to the same version |
-| `typescript` ↔ `ts-node` | `pnpm run test` loads ts-node, which needs TypeScript's JS API. TypeScript 7 ships none, so it needs another test runner first, and Dependabot ignores TypeScript majors |
+| `@typescript/native` ↔ `typescript` | Two aliases. `@typescript/native` is TypeScript 7 (`npm:typescript@^7`) and gives `tsc`, which builds. `typescript` is `npm:@typescript/typescript6@^6`, TypeScript 6's JS API under the name ts-node and typescript-eslint load, with a `tsc6` bin; TypeScript 7 ships no JS API. Dependabot skips `npm:` aliases, so move both by hand from `pnpm outdated`. Drop the TypeScript 6 alias once ts-node is gone and typescript-eslint's `typescript` peer admits 7.1 or later |
 | `@types/node` ↔ Node 24 | It mirrors the runtime: it stays on 24 until the image moves, and Dependabot ignores its majors |
 | `express`, `express-session`, `passport`, `passport-local` ↔ their `@types/*` | Move each with its types |
 
