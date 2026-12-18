@@ -26,7 +26,7 @@
     "@bull-board/express": "^6.21.3",
     "bullmq": "^5.76.5",
     "connect-ensure-login": "^0.1.1",
-    "ejs": "^6.0.1",
+    "ejs": "^7.0.2",
     "express": "^5.2.1",
     "express-session": "^1.17.3",
     "express-winston": "^4.2.0",
