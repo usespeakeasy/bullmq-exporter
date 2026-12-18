@@ -3,19 +3,22 @@ import { mock, test } from "node:test";
 import { Queue } from "bullmq";
 import { GuardedBullMQAdapter } from "../src/controllers/guardedBullMQAdapter";
 
-const legacy = { key: "ca2ebde4", name: "send-digest", every: 3600000 };
+const next = 1766000000000;
+const legacy = { key: "ca2ebde4", name: "send-digest", every: 3600000, next };
 const scheduler = {
   key: "daily",
   name: "daily",
   every: 86400000,
   iterationCount: 1,
   template: { data: { teamId: 7 } },
+  next,
 };
 const emptyData = {
   key: "empty",
   name: "empty",
   every: 86400000,
   iterationCount: 1,
+  next,
 };
 const limited = {
   key: "limited",
@@ -24,6 +27,7 @@ const limited = {
   limit: 5,
   iterationCount: 3,
   template: { data: {} },
+  next,
 };
 
 function adapter() {
@@ -35,7 +39,12 @@ function adapter() {
   };
   const queue = {
     metaValues: { version: "bullmq:5.81.6" },
-    getJobScheduler: async (id: string) => schedulers[id],
+    // Like bullmq 5.81: an unregistered id containing ":" gets a legacy-shaped record with no next run.
+    getJobScheduler: async (id: string) =>
+      schedulers[id] ??
+      (id.includes(":")
+        ? { key: id, name: id.split(":")[0], id: null, next: null }
+        : undefined),
     upsertJobScheduler: mock.fn(async () => ({ id: "next" })),
     add: mock.fn(async () => ({ id: "1" })),
   };
@@ -91,4 +100,24 @@ test("run now and edit still work on job schedulers, including ones with empty d
   );
   assert.equal(await board.runJobSchedulerNow("missing"), "not-found");
   assert.equal(queue.add.mock.callCount(), 2);
+});
+
+test("an unregistered id containing a colon is not mistaken for a scheduler", async () => {
+  const { board, queue } = adapter();
+  assert.equal(
+    await board.createJobScheduler(
+      "billing:daily",
+      "billing",
+      {},
+      { every: 60000 }
+    ),
+    "created"
+  );
+  assert.equal(await board.runJobSchedulerNow("billing:weekly"), "not-found");
+  assert.equal(
+    await board.updateJobScheduler("billing:weekly", { every: 60000 }),
+    "not-found"
+  );
+  assert.equal(queue.upsertJobScheduler.mock.callCount(), 1);
+  assert.equal(queue.add.mock.callCount(), 0);
 });

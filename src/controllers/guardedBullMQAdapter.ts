@@ -26,9 +26,15 @@ export class GuardedBullMQAdapter extends BullMQAdapter {
     this.bullQueue = queue;
   }
 
+  // For an unregistered id containing ":", BullMQ returns a made-up legacy record with no next run.
+  private async registered(id: string) {
+    const scheduler = await this.bullQueue.getJobScheduler(id);
+    return scheduler?.next != null ? scheduler : undefined;
+  }
+
   override async createJobScheduler(...args: CreateArgs) {
     const [id] = args;
-    if (await this.bullQueue.getJobScheduler(id)) {
+    if (await this.registered(id)) {
       throw refused(
         `A job scheduler with id "${id}" already exists in this queue`
       );
@@ -37,11 +43,14 @@ export class GuardedBullMQAdapter extends BullMQAdapter {
   }
 
   override async updateJobScheduler(id: string, repeat: Repeat) {
-    const scheduler = await this.bullQueue.getJobScheduler(id);
-    if (scheduler && isLegacyRepeat(scheduler)) {
+    const scheduler = await this.registered(id);
+    if (!scheduler) {
+      return "not-found" as const;
+    }
+    if (isLegacyRepeat(scheduler)) {
       throw refused("Editing a legacy repeat job would drop its job data");
     }
-    if (scheduler?.limit) {
+    if (scheduler.limit) {
       throw refused(
         "Editing a scheduler with a run limit would restart its run count"
       );
@@ -50,8 +59,11 @@ export class GuardedBullMQAdapter extends BullMQAdapter {
   }
 
   override async runJobSchedulerNow(id: string) {
-    const scheduler = await this.bullQueue.getJobScheduler(id);
-    if (scheduler && isLegacyRepeat(scheduler)) {
+    const scheduler = await this.registered(id);
+    if (!scheduler) {
+      return "not-found" as const;
+    }
+    if (isLegacyRepeat(scheduler)) {
       throw refused(
         "Running a legacy repeat job now would add it without its job data"
       );
