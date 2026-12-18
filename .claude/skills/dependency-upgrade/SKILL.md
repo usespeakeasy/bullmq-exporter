@@ -147,10 +147,9 @@ Keep CI's matrix on the same major. Dependabot ignores Node majors: a major move
 ## Install scripts
 
 pnpm runs a dependency's install script only when `allowBuilds` in `pnpm-workspace.yaml` sets it to
-`true`, and an install fails on a script it has no decision for. Two packages have one, both set to
-`false`: `fsevents` (macOS only, through nodemon's chokidar) and `msgpackr-extract` (bullmq's
-optional native msgpack, whose script is a fallback build; the prebuilt `@msgpackr-extract/*`
-binary loads without it). Any other one that a bump brings needs a decision in the PR: what it
+`true`, and an install fails on a script it has no decision for. One package has one, set to
+`false`: `msgpackr-extract` (bullmq's optional native msgpack, whose script is a fallback build;
+the prebuilt `@msgpackr-extract/*` binary loads without it). Any other one that a bump brings needs a decision in the PR: what it
 runs, and why. `pnpm ignored-builds` lists the packages whose scripts were skipped.
 
 ## Packages that move together

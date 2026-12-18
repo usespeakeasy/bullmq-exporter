@@ -86,6 +86,8 @@ export NODE_ENV=production
 pnpm run dev
 ```
 
+`pnpm run watch` does the same and restarts the server when a file it loads changes.
+
 5. Access the resources `http://localhost:8080/bullmq/ui/login` or `http://localhost:8080/prometheus/metrics`
 
 ### Docker
