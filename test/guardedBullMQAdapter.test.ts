@@ -45,6 +45,11 @@ function adapter() {
       (id.includes(":")
         ? { key: id, name: id.split(":")[0], id: null, next: null }
         : undefined),
+    // The queued next run of each scheduler, as Job.fromId finds it.
+    getJob: async (id: string) =>
+      Object.values(schedulers).find(
+        (s) => id === `repeat:${(s as { key: string }).key}:${next}`,
+      ),
     upsertJobScheduler: mock.fn(async () => ({ id: "next" })),
     add: mock.fn(async () => ({ id: "1" })),
   };
@@ -120,4 +125,17 @@ test("an unregistered id containing a colon is not mistaken for a scheduler", as
   );
   assert.equal(queue.upsertJobScheduler.mock.callCount(), 1);
   assert.equal(queue.add.mock.callCount(), 0);
+});
+
+test("create refuses an id that would overwrite a queued run", async () => {
+  const { board, queue } = adapter();
+  await refusal(
+    board.createJobScheduler(
+      `daily:${next}`,
+      "other-job",
+      {},
+      { every: 60000 },
+    ),
+  );
+  assert.equal(queue.upsertJobScheduler.mock.callCount(), 0);
 });

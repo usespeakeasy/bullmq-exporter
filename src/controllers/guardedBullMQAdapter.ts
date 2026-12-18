@@ -39,6 +39,12 @@ export class GuardedBullMQAdapter extends BullMQAdapter {
         `A job scheduler with id "${id}" already exists in this queue`,
       );
     }
+    // A scheduler's record shares job "repeat:<id>"'s Redis key, so this create would overwrite that job.
+    if (await this.bullQueue.getJob(`repeat:${id}`)) {
+      throw refused(
+        `A job scheduler with id "${id}" would overwrite the job "repeat:${id}"`,
+      );
+    }
     return super.createJobScheduler(...args);
   }
 
