@@ -4,8 +4,14 @@
 `/prometheus/metrics` and a Bull Board dashboard at `/bullmq/ui` (read-only) and `/bullmq/ui/admin`,
 behind a passport login. It is a Node 24 CommonJS service in TypeScript: Express 5, bullmq and
 ioredis read the queues, @prometheus-io/client (formerly prom-client) renders the metrics, and
-winston logs. It started as a fork of
-[ron96G/bullmq-exporter](https://github.com/ron96G/bullmq-exporter).
+winston logs.
+
+It started in 2025 as a GitHub fork of
+[ron96G/bullmq-exporter](https://github.com/ron96G/bullmq-exporter), whose code hasn't changed
+since 2023. Treat this repository as the source of truth: it doesn't sync from upstream, and nothing has
+to stay compatible with it. GitHub still lists upstream as the parent, so a pull request opened from
+a fork-aware tool can default its base to `ron96G/bullmq-exporter`. Set the base to
+`usespeakeasy/bullmq-exporter` `main`.
 
 ## How it ships
 

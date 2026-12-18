@@ -1,4 +1,8 @@
-[![Docker](https://img.shields.io/badge/docker-%230db7ed.svg?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/r/rgummich/bullmq-exporter)
+# bullmq-exporter
+
+Speak's BullMQ dashboard and Prometheus exporter. The image is `ghcr.io/usespeakeasy/bullmq-exporter`, and cluster-services runs it in every cluster.
+
+This repository started in 2025 as a GitHub fork of [ron96G/bullmq-exporter](https://github.com/ron96G/bullmq-exporter). Its code hasn't changed since 2023 (bullmq 3, Bull Board 4, Express 4), so this fork is the maintained copy: it has its own releases, dependency updates and fixes, and doesn't track upstream. Open pull requests against `usespeakeasy/bullmq-exporter`, not the upstream repository.
 
 <div align="center">
     <img width="460" height="300" src="./media/bullmq-monitor.png">
@@ -27,6 +31,7 @@ For each queue a class extending the QueueEvents class is created. This class li
 
 1. the duration between the start of the processing and the end of the job
 2. the duration between the creation of the job and the end of its processing.
+3. the duration between the creation of the job and the start of its processing.
 
 Furthermore, a cron job is executed every n seconds which collects the current status of the queues (`completed`, `active`, `delayed`, `failed`, `waiting` jobs) and writes them to a [gauge](https://prometheus.io/docs/concepts/metric_types/#gauge).
 
@@ -36,6 +41,7 @@ Thus, the following metrics are collected:
 | ------------------------- | --------- | ------------------------------------------------------- |
 | bullmq_processed_duration | histogram | Processing time for completed jobs                      |
 | bullmq_completed_duration | histogram | Completion time for jobs                                |
+| bullmq_wait_duration      | histogram | Wait time for completed jobs (created until processing) |
 | bullmq_completed          | gauge     | Total number of completed jobs                          |
 | bullmq_active             | gauge     | Total number of active jobs (currently being processed) |
 | bullmq_delayed            | gauge     | Total number of jobs that will run in the future        |
