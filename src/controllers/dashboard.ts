@@ -3,11 +3,11 @@ import express from "express";
 import session from "express-session";
 import { ExpressAdapter } from "@bull-board/express";
 import { createBullBoard } from "@bull-board/api";
-import { BullMQAdapter } from "@bull-board/api/bullMQAdapter";
 import passport from "passport";
 import { Strategy as LocalStrategy } from "passport-local";
 import { ensureLoggedIn } from "connect-ensure-login";
 import { Queue } from "bullmq";
+import { GuardedBullMQAdapter } from "./guardedBullMQAdapter";
 import { renderLoginPage } from "./views/login";
 import logger from "../logger";
 function parseDuration(str: string): number | null {
@@ -109,7 +109,7 @@ export function ConfigureRoutes(app: Router, opts: DashboardOptions) {
   const readOnlyAdapter = new ExpressAdapter();
   readOnlyAdapter.setBasePath(`${basePath}/ui`);
   createBullBoard({
-    queues: queues.map((q) => new BullMQAdapter(q, { readOnlyMode: true })),
+    queues: queues.map((q) => new GuardedBullMQAdapter(q, { readOnlyMode: true })),
     serverAdapter: readOnlyAdapter,
   });
 
@@ -123,7 +123,7 @@ export function ConfigureRoutes(app: Router, opts: DashboardOptions) {
   const adminAdapter = new ExpressAdapter();
   adminAdapter.setBasePath(`${basePath}/ui/admin`);
   createBullBoard({
-    queues: queues.map((q) => new BullMQAdapter(q)),
+    queues: queues.map((q) => new GuardedBullMQAdapter(q)),
     serverAdapter: adminAdapter,
   });
 
