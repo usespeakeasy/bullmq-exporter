@@ -3,7 +3,8 @@
 `bullmq-exporter` watches the BullMQ queues in Speak's Redis. It serves Prometheus metrics at
 `/prometheus/metrics` and a Bull Board dashboard at `/bullmq/ui` (read-only) and `/bullmq/ui/admin`,
 behind a passport login. It is a Node 24 CommonJS service in TypeScript: Express 5, bullmq and
-ioredis read the queues, prom-client renders the metrics, and winston logs. It started as a fork of
+ioredis read the queues, @prometheus-io/client (formerly prom-client) renders the metrics, and
+winston logs. It started as a fork of
 [ron96G/bullmq-exporter](https://github.com/ron96G/bullmq-exporter).
 
 ## How it ships

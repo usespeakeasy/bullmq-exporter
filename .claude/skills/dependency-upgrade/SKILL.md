@@ -14,10 +14,11 @@ greenhouse's
 This skill holds what's specific to this repo.
 
 **Stack:** a Node 24 CommonJS service in TypeScript 4.9, built with `tsc` into `dist/`. At runtime:
-Express 5, bullmq and ioredis (the queues), prom-client (`/prometheus/metrics`), @bull-board/api and
-@bull-board/express (the dashboard), passport, passport-local, express-session and
-connect-ensure-login (its login), ejs (the login page), winston and express-winston (logs). Tests
-run with `node --test` through ts-node. ESLint 10 with typescript-eslint lints.
+Express 5, bullmq and ioredis (the queues), @prometheus-io/client (`/prometheus/metrics`; it was
+prom-client until 0.16.0), @bull-board/api and @bull-board/express (the dashboard), passport,
+passport-local, express-session and connect-ensure-login (its login), ejs (the login page), winston
+and express-winston (logs). Tests run with `node --test` through ts-node. ESLint 10 with
+typescript-eslint lints.
 
 ## What ships: the image
 
@@ -212,7 +213,7 @@ Collect it from a tree installed with `pnpm install --frozen-lockfile`.
 
 **2. The image, when the Dockerfile or a runtime package moves.** `docker build -t bx:branch .` must
 succeed, and the runtime tree must load:
-`docker run --rm --entrypoint node bx:branch -e 'require("bullmq"); require("prom-client")'`.
+`docker run --rm --entrypoint node bx:branch -e 'require("bullmq"); require("@prometheus-io/client")'`.
 For a change meant to leave the runtime alone (the Dockerfile's install step, a devDependency),
 build `main` too and compare the two images' package lists (`ls /app/node_modules/.pnpm`).
 
@@ -226,7 +227,7 @@ and the writer then checks the responses. The report must match `e2e/expected.tx
 | Package | Reaches | What the report shows |
 |---|---|---|
 | `bullmq`, `ioredis` | queue discovery, the gauges, the `completed` listener | `Discovered 1 queues`; `bullmq_waiting`, `bullmq_completed`, `bullmq_failed` and `bullmq_delayed` with the jobs written; a job that completes after startup adds 1 to each `bullmq_*_duration_count` |
-| `prom-client` | `/prometheus/metrics` | The `# TYPE` lines and the `queue` label. cluster-services' `PodMonitoring` scrapes this path, and dashboards read these names |
+| `@prometheus-io/client` | `/prometheus/metrics` | The `# TYPE` lines and the `queue` label. cluster-services' `PodMonitoring` scrapes this path, and dashboards read these names |
 | `express`, `express-winston`, `winston` | every route and the request log | `/health` answers `OK` and isn't logged; other requests are |
 | `passport`, `passport-local`, `express-session`, `connect-ensure-login`, `ejs` | the login | Before login, `/bullmq/ui/api/queues` redirects to `/bullmq/ui/login`; a wrong password redirects to `?invalid=true`; `user` lands on `/bullmq/ui` and is sent back there from `/bullmq/ui/admin`; `admin` lands on `/bullmq/ui/admin` |
 | `@bull-board/*` | the dashboards | `/bullmq/ui/api/queues` lists the queue with its counts; a failed-job retry answers 405 on the read-only board and 200 on the admin one, which moves the job to waiting |
