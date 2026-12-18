@@ -13,6 +13,7 @@ workflows:
     '.github/workflows/test.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.1.0'
+        - 'jdx/mise-action@v5.5.0'
     '.github/workflows/verify-lockfile.yml':
         - 'actions/checkout@v7.0.1'
 dependencies:
@@ -51,3 +52,8 @@ dependencies:
         commit: 'sha1-c7c53464625b32c7a7e944ae62b3e17d2b600130'
         owner_id: 5429470
         repo_id: 288487894
+    'jdx/mise-action@v5.5.0':
+        ref: 'v5.5.0'
+        commit: 'sha1-7e2b3c3d1450331892809a84e22e30e3f52c1e92'
+        owner_id: 216188
+        repo_id: 738284564

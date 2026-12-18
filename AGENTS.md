@@ -22,20 +22,25 @@ Nothing that runs changes until step 3, so a fix is done when the cluster-servic
 ## Checks
 
 CI (`.github/workflows/test.yml`) builds and tests on Node 22, 24 and 26, lints, runs
-`npm audit signatures` and runs the end-to-end check. Run the same before opening a PR:
+`pnpm audit signatures` and runs the end-to-end check. Run the same before opening a PR:
 
 ```bash
-npm ci
-npm run build
-npm run test
-npm run lint
+pnpm install --frozen-lockfile
+pnpm run build
+pnpm run test
+pnpm run lint
 e2e/run.sh   # needs Docker with Compose
 ```
+
+`mise install` sets up the Node and pnpm versions `mise.toml` pins, as in Speak's other repos;
+`mise.lock` holds their checksums. pnpm's settings (the 7-day cooldown, install-script decisions,
+overrides) are in `pnpm-workspace.yaml`, not `.npmrc`.
 
 `e2e/run.sh` builds the image from the checkout and runs it against a fresh Redis and a writer
 with speak-api's bullmq version, on an internal Docker network, then compares what the exporter
 reports with `e2e/expected.txt`. `e2e/run.sh --update` rewrites that file when a change means to
-alter the report.
+alter the report. The writer (`e2e/writer`) is its own pnpm project, with its own
+`pnpm-workspace.yaml` and lockfile, outside the exporter's install.
 
 ## Rules
 

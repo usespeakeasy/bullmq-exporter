@@ -60,10 +60,11 @@ Note that not all values are supported.
 
 ### Local
 
-1. Install the dependencies
+1. Install the pinned Node and pnpm with [mise](https://mise.jdx.dev), then the dependencies
 
 ```bash
-npm install
+mise install
+pnpm install
 ```
 
 2. Default environment is `local`. This can be set using the `NODE_ENV` variable.
@@ -76,7 +77,7 @@ export NODE_ENV=production
 4. Start the server
 
 ```bash
-npm run dev
+pnpm run dev
 ```
 
 5. Access the resources `http://localhost:8080/bullmq/ui/login` or `http://localhost:8080/prometheus/metrics`

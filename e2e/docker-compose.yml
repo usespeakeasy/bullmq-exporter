@@ -39,6 +39,8 @@ services:
     image: bullmq-exporter-e2e-writer:e2e
     build:
       context: ./writer
+      additional_contexts:
+        repo: ..
     environment:
       REDIS_HOST: redis
       REDIS_PASSWORD: e2e-only

@@ -6,7 +6,7 @@
   "dependencies": {
     "bullmq": "5.81.5"
   },
-  "overrides": {
-    "semver@7.8.5": "7.8.6"
+  "engines": {
+    "pnpm": ">=12.0.0"
   }
 }

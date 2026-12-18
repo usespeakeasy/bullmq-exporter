@@ -19,34 +19,39 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Non-EOL lines only. 24 is what Dockerfile/.nvmrc ship; 26 is pre-LTS forward coverage.
+        # Non-EOL lines only. 24 is what mise.toml and the Dockerfile ship; 26 is pre-LTS forward coverage.
         node-version:
           - 22
           - 24
           - 26
     runs-on: ubuntu-latest
+    env:
+      # mise installs from mise.lock only (mise-action adds --locked), which pins one Node. This
+      # job takes Node from the matrix and only pnpm from mise.
+      MISE_ENABLE_TOOLS: pnpm
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Use Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v7.1.0
         with:
           node-version: ${{ matrix.node-version }}
-          cache: npm
-      - run: npm clean-install
-      - run: npm run build
-      - run: npm run test
+      - uses: jdx/mise-action@v5.5.0
+        with:
+          version: 2026.11.9
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - run: pnpm run test
   test:
     runs-on: ubuntu-latest
     needs: test_matrix
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: jdx/mise-action@v5.5.0
         with:
-          node-version: lts/*
-          cache: npm
-      - run: npm clean-install
-      - run: npm audit signatures
-      - run: npm run lint
+          version: 2026.11.9
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit signatures
+      - run: pnpm run lint
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 15
