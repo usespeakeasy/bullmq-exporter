@@ -17,11 +17,18 @@ updates:
         update-types: [version-update:semver-major]
 
   - package-ecosystem: docker
-    directory: /
+    # e2e/writer's Node stays on the exporter's release, so the group moves both in one PR.
+    directories:
+      - /
+      - /e2e/writer
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
+    groups:
+      node:
+        patterns:
+          - node
     ignore:
       # A Node major also moves .nvmrc, the CI matrix and @types/node, so it gets its own PR.
       - dependency-name: node

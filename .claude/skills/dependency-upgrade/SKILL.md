@@ -1,6 +1,6 @@
 ---
 name: dependency-upgrade
-description: Upgrade discipline for bullmq-exporter — what ships (the runtime image's `dependencies` at their locked versions, on a node alpine base), the pnpm cooldown and how to confirm it, the pnpm, base image and Node pins, packages that move together (bullmq with ioredis and speak-api's bullmq major), checking changed versions for CVEs/GHSAs, Dependabot PRs and alerts, the evidence each bump needs against a real Redis, and the PR shape (dependencies label, release tag, cluster-services pin). Use when bumping versions, editing package.json (including `packageManager`), pnpm-lock.yaml, pnpm-workspace.yaml, .npmrc, .nvmrc, the Dockerfile's FROM lines or .github/dependabot.yml, triaging Dependabot PRs, alerts, `pnpm audit` or container-scan findings, or before committing any change that adds or moves a dependency version.
+description: Upgrade discipline for bullmq-exporter — what ships (the runtime image's `dependencies` at their locked versions, on a node alpine base), the pnpm cooldown and how to confirm it, the pnpm, base image and Node pins, packages that move together (bullmq with ioredis and speak-api's bullmq major), checking changed versions for CVEs/GHSAs, Dependabot PRs and alerts, the evidence each bump needs against a real Redis, and the PR shape (dependencies label, release tag, cluster-services pin). Use when bumping versions, editing package.json (including `packageManager`), pnpm-lock.yaml, pnpm-workspace.yaml, .npmrc, .nvmrc, the Dockerfile's FROM lines, e2e/ or .github/dependabot.yml, triaging Dependabot PRs, alerts, `pnpm audit` or container-scan findings, or before committing any change that adds or moves a dependency version.
 ---
 
 # Dependency Upgrades
@@ -118,7 +118,8 @@ files. Check the new release's `engines.node` against CI's matrix
 ## Base image and Node
 
 The three `FROM` lines name literal tags because Dependabot can't follow `ARG`-interpolated ones.
-Keep them on the same Node release, and keep `.nvmrc` (`24`) and CI's matrix on the same major.
+Keep them on the same Node release, along with `e2e/writer/Dockerfile` (Dependabot's `node` group
+moves all four in one PR), and keep `.nvmrc` (`24`) and CI's matrix on the same major.
 Dependabot ignores Node majors: a major moves `.nvmrc`, the matrix and `@types/node` in its own PR.
 
 - **Pick a Node release at least 7 days old.** `curl -s https://nodejs.org/dist/index.json` lists
@@ -204,32 +205,33 @@ succeed, and the runtime tree must load:
 For a change meant to leave the runtime alone (the Dockerfile's install step, a devDependency),
 build `main` too and compare the two images' package lists (`ls /app/node_modules/.pnpm`).
 
-**3. Runtime packages: run the service against a real Redis,** on `main` and on the branch, and
-compare. Use a throwaway Redis on localhost, never one that holds data. `configs/config-local.json`
-points at `localhost:6379` with the password `redispw`, so stop if something already listens there:
+**3. Runtime packages: run `e2e/run.sh`.** CI runs it on every PR. It builds the exporter image
+from the checkout and starts it next to a fresh Redis and a writer, all on an internal Docker
+network (`e2e/docker-compose.yml`), so nothing listens on the host and no other Redis is touched.
+The writer leaves a completed, a failed, a waiting and a delayed job in one queue, the exporter
+starts the way cluster-services runs it (`NODE_ENV=bull`, user 1000, read-only root filesystem),
+and the writer then checks the responses. The report must match `e2e/expected.txt`:
 
-```bash
-redis-server --bind 127.0.0.1 --port 6379 --requirepass redispw --save '' --appendonly no
-```
-
-Write a completed, a failed, a waiting and a delayed job to one queue with a short bullmq script,
-then start the exporter with `pnpm run build && NODE_ENV=local node dist/server.js` from a shell
-with no `REDIS_*` variables, which override the config file (`src/config.ts`). Check:
-
-| Package | Reaches | Check |
+| Package | Reaches | What the report shows |
 |---|---|---|
-| `bullmq`, `ioredis` | queue discovery, the gauges, the `completed` listener | The log says `Discovered 1 queues`; `/prometheus/metrics` has `bullmq_waiting`, `bullmq_completed`, `bullmq_failed` and `bullmq_delayed` with the counts you wrote (they refresh every 2 seconds); a job that completes after startup adds 1 to each `bullmq_*_duration_count` |
-| `prom-client` | `/prometheus/metrics` | The `# TYPE` lines and the `queue` label match `main`. cluster-services' `PodMonitoring` scrapes this path, and dashboards read these names |
+| `bullmq`, `ioredis` | queue discovery, the gauges, the `completed` listener | `Discovered 1 queues`; `bullmq_waiting`, `bullmq_completed`, `bullmq_failed` and `bullmq_delayed` with the jobs written; a job that completes after startup adds 1 to each `bullmq_*_duration_count` |
+| `prom-client` | `/prometheus/metrics` | The `# TYPE` lines and the `queue` label. cluster-services' `PodMonitoring` scrapes this path, and dashboards read these names |
 | `express`, `express-winston`, `winston` | every route and the request log | `/health` answers `OK` and isn't logged; other requests are |
 | `passport`, `passport-local`, `express-session`, `connect-ensure-login`, `ejs` | the login | Before login, `/bullmq/ui/api/queues` redirects to `/bullmq/ui/login`; a wrong password redirects to `?invalid=true`; `user` lands on `/bullmq/ui` and is sent back there from `/bullmq/ui/admin`; `admin` lands on `/bullmq/ui/admin` |
-| `@bull-board/*` | the dashboards | `/bullmq/ui/api/queues` lists the queue with its counts; `PUT /bullmq/ui/api/queues/<queue>/retry/failed` answers 405 on the read-only board and 200 on `/bullmq/ui/admin/api/...`, which moves the failed job to waiting |
+| `@bull-board/*` | the dashboards | `/bullmq/ui/api/queues` lists the queue with its counts; a failed-job retry answers 405 on the read-only board and 200 on the admin one, which moves the job to waiting |
 
-Don't call `/discoverQueues` before reading the duration metrics: each call registers a second set
-of queue monitors, and completed jobs are counted twice from then on.
+A change that is meant to alter the report (a new metric, a changed redirect) regenerates it with
+`e2e/run.sh --update`, and the PR explains each line of the `expected.txt` diff. The suite never
+calls `/discoverQueues`: each call registers a second set of queue monitors, and completed jobs are
+counted twice from then on.
 
-For a bullmq major, also write the jobs with the bullmq speak-api runs
-(`npm i --prefix /tmp/writer bullmq@<speak-api's version>`), so the exporter reads queues that
-version wrote.
+The writer (`e2e/writer`) pins the bullmq that speak-api runs, so the exporter reads queues that
+version wrote. Move it when speak-api's `bullmq` moves, not with Dependabot, and keep its Node
+`FROM` on the exporter's release. It is its own npm package (`package-lock.json`, and an `.npmrc`
+with `min-release-age=7`), outside pnpm's install and Dependabot's version updates, so move it with
+`npm install --prefix e2e/writer bullmq@<version>`. The Redis image follows cluster-services'
+`gke/shared/redis/kustomization.yaml` (8.10.3 on 2026-12-17). speak-api also writes some queues
+with `@taskforcesh/bullmq-pro`, a private package the writer doesn't install.
 
 **4. Any major.** Read the release notes, exercise the surface they say changed, and name it in the
 PR.

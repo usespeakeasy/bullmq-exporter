@@ -1,0 +1,12 @@
+{
+  "name": "bullmq-exporter-e2e-writer",
+  "private": true,
+  "description": "Writes BullMQ jobs the way speak-api does, and checks what bullmq-exporter reports about them.",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "bullmq": "5.81.5"
+  },
+  "overrides": {
+    "semver@7.8.5": "7.8.6"
+  }
+}

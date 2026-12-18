@@ -1,0 +1,41 @@
+seed: {"active":0,"completed":1,"delayed":1,"failed":1,"paused":0,"prioritized":0,"waiting":1,"waiting-children":0}
+health: OK
+metric types:
+  # TYPE bullmq_active gauge
+  # TYPE bullmq_completed gauge
+  # TYPE bullmq_completed_duration histogram
+  # TYPE bullmq_delayed gauge
+  # TYPE bullmq_failed gauge
+  # TYPE bullmq_processed_duration histogram
+  # TYPE bullmq_wait_duration histogram
+  # TYPE bullmq_waiting gauge
+metrics:
+  bullmq_active{queue="e2e"} 0
+  bullmq_completed{queue="e2e"} 1
+  bullmq_delayed{queue="e2e"} 1
+  bullmq_failed{queue="e2e"} 1
+  bullmq_waiting{queue="e2e"} 1
+board api before login: 302 /bullmq/ui/login
+bad password: 302 /bullmq/ui/login?invalid=true
+user login: 302 /bullmq/ui
+user board page: 200
+user queues:
+  e2e readOnly {"active":0,"completed":1,"delayed":1,"failed":1,"paused":0,"prioritized":0,"waiting":1,"waiting-children":0}
+user admin api: 302 /bullmq/ui
+user retry (read-only board): 405
+admin login: 302 /bullmq/ui/admin
+admin retry: 200
+admin queues after retry:
+  e2e admin {"active":0,"completed":1,"delayed":1,"failed":0,"paused":0,"prioritized":0,"waiting":2,"waiting-children":0}
+metrics after retry and drain:
+  bullmq_active{queue="e2e"} 0
+  bullmq_completed_duration_count{queue="e2e"} 1
+  bullmq_completed{queue="e2e"} 2
+  bullmq_delayed{queue="e2e"} 1
+  bullmq_failed{queue="e2e"} 1
+  bullmq_processed_duration_count{queue="e2e"} 1
+  bullmq_wait_duration_count{queue="e2e"} 1
+  bullmq_waiting{queue="e2e"} 0
+log: 1 Discovered 1 queues
+log lines naming /health: 0
+log lines naming /bullmq/ui/api/queues: 3
