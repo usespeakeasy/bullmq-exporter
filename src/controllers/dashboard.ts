@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import { Router } from "express";
 import express from "express";
 import session from "express-session";
@@ -44,8 +44,9 @@ let users: Map<string, User> = new Map();
 let loginThrottle = new LoginThrottle(maxFailedLogins, failedLoginWindowMs);
 
 function passwordMatches(expected: string, given: string): boolean {
-  const digest = (s: string) => createHash("sha256").update(s).digest();
-  return timingSafeEqual(digest(expected), digest(given));
+  const a = Buffer.from(expected);
+  const b = Buffer.from(given);
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 passport.use(

@@ -73,6 +73,11 @@ test("a client that sends no browser headers can still sign in", async () => {
   assert.equal(res.headers.get("location"), "/bullmq/ui");
 });
 
+test("a wrong password of the right length is refused", async () => {
+  const res = await login("viewer", "viewer-px");
+  assert.equal(res.headers.get("location"), "/bullmq/ui/login?invalid=true");
+});
+
 test("writes from another site are refused before the session is read", async () => {
   const crossSite: Record<string, string>[] = [
     { "sec-fetch-site": "cross-site" },
